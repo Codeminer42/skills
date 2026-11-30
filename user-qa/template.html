@@ -1,0 +1,409 @@
+<title>QA_TITLE</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
+<style>
+  /* One reading column; each scenario is a checklist table whose rows carry their own proof. */
+  :root {
+    --bg: oklch(100% 0 0);
+    --surface: oklch(98.2% 0.003 286);
+    --fg: oklch(21% 0.006 286);
+    --muted-fg: oklch(50% 0.012 286);
+    --border: oklch(92% 0.004 286);
+    --primary: oklch(57.4% 0.195 258);
+    --pass: oklch(41.7% 0.143 134);
+    --pass-soft: oklch(96.5% 0.035 130);
+    --warn: oklch(52% 0.15 51);
+    --warn-soft: oklch(97% 0.03 87);
+    --fail: oklch(50% 0.178 29);
+    --fail-soft: oklch(96.5% 0.014 22);
+    --font-body: 'Public Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: oklch(18% 0.008 286); --surface: oklch(22% 0.01 286); --fg: oklch(95% 0.004 286);
+      --muted-fg: oklch(72% 0.012 286); --border: oklch(32% 0.01 286); --primary: oklch(70% 0.15 258);
+      --pass: oklch(78% 0.15 134); --pass-soft: oklch(30% 0.06 134); --warn: oklch(80% 0.13 70);
+      --warn-soft: oklch(31% 0.06 70); --fail: oklch(74% 0.15 29); --fail-soft: oklch(31% 0.07 29);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: oklch(18% 0.008 286); --surface: oklch(22% 0.01 286); --fg: oklch(95% 0.004 286);
+    --muted-fg: oklch(72% 0.012 286); --border: oklch(32% 0.01 286); --primary: oklch(70% 0.15 258);
+    --pass: oklch(78% 0.15 134); --pass-soft: oklch(30% 0.06 134); --warn: oklch(80% 0.13 70);
+    --warn-soft: oklch(31% 0.06 70); --fail: oklch(74% 0.15 29); --fail-soft: oklch(31% 0.07 29);
+    color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--font-body); }
+  main {
+    max-width: 1040px; margin: 0 auto; padding-block: 32px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 40px;
+  }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.2; margin: 0; }
+  h1 { font-size: 1.9rem; font-weight: 700; }
+  h2 { font-size: 1.3rem; font-weight: 700; }
+  h3 { font-size: 1.05rem; font-weight: 600; }
+  p { margin: 0; }
+  a { color: var(--primary); }
+  a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  code { font-family: var(--font-mono); font-size: 0.86em; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
+  pre { font-family: var(--font-mono); font-size: 0.85rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; margin: 6px 0 0; overflow-x: auto; }
+  #scenarios-text { max-height: 320px; overflow: auto; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .tabs button { padding: 6px 12px; font-weight: 600; display: inline-flex; flex-direction: column; align-items: flex-start; text-align: left; }
+  .tabs button small { font-weight: 400; font-size: 0.72rem; opacity: 0.8; }
+  .tabs button .pill { margin-left: 6px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .toc { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; padding-block: 8px; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .toc a { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 6px; color: var(--fg); text-decoration: none; font-size: 0.85rem; white-space: nowrap; }
+  .toc a[aria-current="true"] { background: var(--surface); font-weight: 600; }
+  .toc .id { font-family: var(--font-mono); color: var(--muted-fg); }
+  .toc .name, .toc p { display: none; }
+  .content { display: grid; gap: 40px; min-width: 0; }
+  section { scroll-margin-top: 56px; }
+  @media (min-width: 1180px) {
+    main { max-width: 1320px; grid-template-columns: 240px minmax(0, 1fr); }
+    .toc { top: 16px; align-self: start; flex-direction: column; gap: 4px; max-height: calc(100vh - 32px); overflow: hidden auto; border-bottom: 0; padding: 0; }
+    .toc a { white-space: normal; }
+    .toc .name, .toc p { display: block; }
+    .toc p + a ~ p { margin-top: 16px; }
+    section { scroll-margin-top: 16px; }
+  }
+  details.fold > summary h2 { display: inline; margin-right: 8px; }
+  details.fold > div { display: grid; gap: 16px; min-width: 0; margin-top: 16px; }
+  ol.plain > li, ul.plain > li { min-width: 0; }
+  .layout-shot .canvas.actual { width: var(--w); }
+  .layout-box.low b { top: 0; }
+  @media (max-width: 560px) { .tabs { flex-wrap: nowrap; overflow-x: auto; } .tabs button { flex: none; } }
+  .tabs button[aria-selected="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .layout-panel { display: grid; gap: 28px; min-width: 0; }
+  .layout-page { display: grid; gap: 10px; min-width: 0; }
+  .layout-shot { position: relative; border: 1px solid var(--border); border-radius: 6px; overflow: auto; max-height: 85vh; background: var(--surface); }
+  .layout-shot .canvas { position: relative; }
+  .layout-shot img { display: block; width: 100%; max-width: none; height: auto; }
+  .layout-box { position: absolute; border: 2px solid var(--fail); background: color-mix(in oklab, var(--fail) 18%, transparent); border-radius: 3px; min-width: 10px; min-height: 10px; pointer-events: none; }
+  .layout-box b { position: absolute; left: -2px; top: -20px; background: var(--fail); color: var(--bg); font-size: 0.72rem; line-height: 1; padding: 3px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+  .layout-fold { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--primary); pointer-events: none; }
+  .layout-fold b { position: absolute; right: 8px; top: 4px; background: var(--primary); color: var(--bg); font-size: 0.72rem; padding: 3px 8px; border-radius: 4px; }
+  .layout-box.lit { outline: 4px solid var(--warn); outline-offset: 2px; }
+  ol.layout-findings { margin: 0; padding-left: 1.6em; display: grid; gap: 6px; }
+  ol.layout-findings li { cursor: default; }
+  ol.layout-findings li:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .pill.squeezed, .pill.offscreen, .pill.clipped, .pill.unreachable { background: var(--fail-soft); color: var(--fail); }
+  section { display: grid; gap: 14px; min-width: 0; }
+  .eyebrow { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-fg); font-weight: 600; }
+  .sub { color: var(--muted-fg); }
+  header { display: grid; gap: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-family: var(--font-mono); font-size: 0.78rem; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; text-decoration: none; color: var(--fg); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 0.85rem; color: var(--muted-fg); }
+  .meta b { color: var(--fg); font-weight: 600; }
+  .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .verdict p { flex: 1 1 280px; min-width: 0; }
+  .progress { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+  .bar { width: 120px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--pass); width: 0; transition: width 0.2s; }
+  button { font: inherit; font-size: 0.85rem; border: 1px solid var(--border); background: var(--bg); color: var(--fg); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  .pill { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .pill.pass, .pill.ready, .pill.clean { background: var(--pass-soft); color: var(--pass); }
+  .pill.fail, .pill.not-ready, .pill.blocker, .pill.major, .pill.leaks { background: var(--fail-soft); color: var(--fail); }
+  .pill.blocked, .pill.minor, .pill.cosmetic, .pill.not-run, .pill.piles-up, .pill.could-not-run { background: var(--warn-soft); color: var(--warn); }
+  details summary { cursor: pointer; }
+  ol.plain, ul.plain { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--border); }
+  thead th { border-top: 0; background: var(--surface); font-size: 0.75rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted-fg); }
+  td.id { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted-fg); white-space: nowrap; }
+  td.check { width: 28px; }
+  td.check input { width: 18px; height: 18px; accent-color: var(--pass); }
+  tr.done td:not(.check) { color: var(--muted-fg); }
+  .scenario-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+  .media { display: grid; gap: 8px; margin-top: 10px; }
+  .media img, .media video { display: block; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+  .media .cap { font-size: 0.78rem; color: var(--muted-fg); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .finding { border: 1px solid var(--border); border-left: 4px solid var(--fail); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; }
+  .finding.memory { border-left-color: var(--warn); }
+  table.memory { min-width: 640px; }
+  table.memory td:first-child code { white-space: nowrap; overflow-wrap: normal; }
+  .finding dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+  .finding dt { color: var(--muted-fg); font-size: 0.85rem; }
+  .finding dd { margin: 0; min-width: 0; }
+  @media (max-width: 560px) { .finding dl { grid-template-columns: 1fr; } .bar { width: 72px; } }
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+</style>
+
+<main id="app"></main>
+
+<script type="application/json" id="qa-data">/*QA_DATA*/</script>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById('qa-data').textContent);
+  const storeKey = 'qa-checks:' + data.key;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const md = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  const load = () => { try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch { return {}; } };
+  const save = (v) => { try { localStorage.setItem(storeKey, JSON.stringify(v)); } catch {} };
+
+  const media = (items = []) => !items.length ? '' : `<div class="media">${items.map((m) => `
+    <figure style="margin:0">
+      ${m.kind === 'video'
+        ? `<video src="${esc(m.src)}" controls muted playsinline preload="metadata"></video>`
+        : `<img src="${esc(m.src)}" alt="${esc(m.alt)}" loading="lazy">`}
+      <figcaption class="cap"><span>${esc(m.alt)}</span></figcaption>
+    </figure>`).join('')}</div>`;
+
+  const list = (items, ordered) => !items?.length ? '' :
+    `<${ordered ? 'ol' : 'ul'} class="plain">${items.map((i) => `<li>${md(i.text ?? i)}${i.code ? `<pre>${esc(i.code)}</pre>` : ''}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`;
+
+  const layoutPages = data.layout?.pages ?? [];
+  const sizeKey = (p) => [p.width, p.sidebar, p.inflate ?? 0].join('|');
+  const widthOf = (p) => parseInt(p.width, 10) || 0;
+  const sizeName = (p) => p.viewport ? `${p.viewport.width}×${p.viewport.height}` : `${p.width}px`;
+  const sizeNote = (p) => [p.viewport?.name, p.sidebar === 'collapsed' ? 'sidebar collapsed' : '', p.inflate ? `text +${Math.round(p.inflate * 100)}%` : ''].filter(Boolean).join(', ');
+  const layoutSizes = [...new Map(layoutPages.map((p) => [sizeKey(p), p])).values()]
+    .sort((a, b) => widthOf(a) - widthOf(b) || a.sidebar.localeCompare(b.sidebar) * -1 || (a.inflate ?? 0) - (b.inflate ?? 0));
+  const layoutProblems = layoutPages.reduce((n, p) => n + p.findings.length, 0);
+  const problemCount = (n) => `${n} ${n === 1 ? 'problem' : 'problems'}`;
+  const layoutDetail = (f) =>
+    f.kind === 'squeezed' ? `crushed into ${f.width}px, one letter or word per line`
+    : f.kind === 'offscreen' ? `past the right edge of the window${f.right ? `, ending at ${f.right}px` : ''}, with nothing to scroll`
+    : f.kind === 'clipped' ? `cut off${f.missing ? ` by ${f.missing}px` : ''} with no ellipsis`
+    : '';
+  const pct = (part, whole) => `${Math.max(0, (part / whole) * 100).toFixed(3)}%`;
+  const layoutBox = (f, i, page) => {
+    if (!f.box || !page || f.box.y >= page.height || f.box.x >= page.width) return '';
+    return `<span class="layout-box${f.box.y < 24 ? ' low' : ''}" data-box="${i}" style="left:${pct(f.box.x, page.width)};top:${pct(f.box.y, page.height)};width:${pct(Math.min(f.box.width, page.width - f.box.x), page.width)};height:${pct(Math.min(f.box.height, page.height - f.box.y), page.height)}"><b>${i + 1}</b></span>`;
+  };
+  const layoutPage = (p) => `
+    <article class="layout-page">
+      <div class="scenario-head"><h3><code>${esc(p.path)}</code></h3><span class="sub">${esc(p.portal ?? '')}</span>
+        <span class="pill ${p.findings.length ? 'fail' : 'pass'}">${p.findings.length ? problemCount(p.findings.length) : 'no problem found'}</span>
+        ${p.shot && p.page?.width > 1040 ? '<button type="button" data-actual aria-pressed="false">Actual size</button>' : ''}</div>
+      ${p.findings.length ? `<ol class="layout-findings">${p.findings.map((f, i) => `<li tabindex="0" data-lights="${i}"><span class="pill ${esc(f.kind)}">${esc(f.kind)}</span> <b>${esc(f.text)}</b>${layoutDetail(f) ? `: ${esc(layoutDetail(f))}` : ''}${f.box && p.page && (f.box.y >= p.page.height || f.box.x >= p.page.width) ? ' <span class="sub">(outside the screenshot)</span>' : ''}${f.where ? `<br><code>${esc(f.where)}</code>` : ''}</li>`).join('')}</ol>` : ''}
+      ${p.shot ? `<div class="layout-shot"><div class="canvas"${p.page ? ` style="max-width:${p.page.width}px;--w:${p.page.width}px"` : ''}><img src="${esc(p.shot.src)}" alt="${esc(p.shot.alt)}" loading="lazy">${p.findings.map((f, i) => layoutBox(f, i, p.page)).join('')}${p.viewport && p.page && p.page.height > p.viewport.height + 8 ? `<span class="layout-fold" style="top:${pct(p.viewport.height, p.page.height)}"><b>Bottom of a ${p.viewport.width}×${p.viewport.height} window: below here needs a scroll</b></span>` : ''}</div></div>` : ''}
+    </article>`;
+  const totalSteps = data.scenarios.reduce((n, s) => n + s.steps.length, 0);
+  const r = data.result;
+  const tested = data.tested;
+  const localChanges = tested?.changedFileCount ?? 0;
+  const replayCommand = `node <the user-qa skill folder>/scripts/qa-replay.mjs scenarios.json --served-from <${data.mode === 'mock' ? 'the worktree Setup builds' : 'your checkout of this branch'}>`;
+  const sectionLinks = [
+    ...(layoutPages.length ? [['layout', 'Layout']] : []),
+    ...(data.memory ? [['memory', 'Memory']] : []),
+    ['setup', 'Setup'],
+    ...(data.replayFile ? [['replay', 'Replay']] : []),
+  ];
+
+  const html = `
+  <nav class="toc" aria-label="On this page">
+    <p class="eyebrow">Scenarios</p>
+    ${data.scenarios.map((s) => `<a href="#${esc(s.id)}"><span class="id">${esc(s.id)}</span><span class="name">${md(s.name)}</span>${s.result && s.result !== 'pass' ? `<span class="pill ${esc(s.result)}">${esc(s.result)}</span>` : ''}</a>`).join('')}
+    <p class="eyebrow">Also here</p>
+    ${sectionLinks.map(([id, label]) => `<a href="#${id}">${label}</a>`).join('')}
+  </nav>
+  <div class="content">
+  <header>
+    <div class="chips">${data.pr ? `<a class="chip" href="${esc(data.pr.url)}" target="_blank" rel="noopener">PR #${esc(data.pr.number)}</a>` : `<span class="chip">Branch, no PR yet</span>`}${tested ? `<span class="chip">Commit ${esc(tested.commit.slice(0, 9))}${localChanges ? ` + ${localChanges} local ${localChanges === 1 ? 'file' : 'files'}` : ''}</span>` : ''}</div>
+    <h1>${esc(data.title)}</h1>
+    <div class="meta">
+      <span>Branch <b>${esc(data.branch)}</b></span><span>Base <b>${esc(data.base)}</b></span>
+      <span>Mode <b>${esc(data.mode)}</b>${data.modeReason ? ` (${esc(data.modeReason)})` : ''}</span><span>Driver <b>${esc(data.driver)}</b></span><span>${esc(data.date)}</span>    </div>
+    <div class="verdict">
+      <span class="pill ${esc(r.verdict)}">${esc(r.verdict.replace('-', ' '))}</span>
+      <p>${md(r.summary)} <span class="sub">${r.passed} passed · ${r.failed} failed · ${r.blocked} blocked</span></p>
+      <div class="progress"><div class="bar"><span id="bar"></span></div><span id="count">0 / ${totalSteps} checked</span><button type="button" id="reset">Reset</button></div>
+    </div>
+  </header>
+
+  ${data.readFirst?.length ? `<section><h2>Read this first</h2>${list(data.readFirst, true)}</section>` : ''}
+
+  <section id="setup"><details class="fold">
+    <summary><h2>Setup</h2><span class="sub">${data.setup.length} ${data.setup.length === 1 ? 'step' : 'steps'} to bring the app up</span></summary><div>
+    ${list(data.setup, true)}
+    ${data.accounts?.length ? `<div class="tablewrap"><table><thead><tr><th>Role</th><th>Account</th><th>Where to get the login</th></tr></thead><tbody>
+      ${data.accounts.map((a) => `<tr><td>${md(a.role)}</td><td>${md(a.account)}</td><td>${md(a.where)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  </div></details></section>
+
+  ${data.replayFile ? `<section id="replay"><details class="fold">
+    <summary><h2>Replay it</h2><span class="sub">Play these scenarios on your machine</span></summary><div>
+    <p>The steps on this page are also a file a script can play, published beside it as <code>${esc(data.replayFile)}</code>. Playing it on your machine, with your own logins, runs every step again and reports each one that ends differently from the run shown here.</p>
+    <p><button type="button" id="copy-scenarios">Copy the scenario file</button> <span class="sub" id="copy-scenarios-status" role="status"></span></p>
+    <details id="scenarios-details"><summary class="sub">Show the scenario file</summary><pre id="scenarios-text" tabindex="0">Loading…</pre></details>
+    <p class="sub">Save it as <code>${esc(data.replayFile)}</code>, then run this from the repo root. <code>/user-qa replay</code> with this page's link does both.</p>
+    <pre>${esc(replayCommand)}</pre>
+    <p class="sub">${tested ? `The run shown here was on commit <code>${esc(tested.commit)}</code>. The replay refuses other code unless you pass <code>--other-code</code>.` : ''} Add <code>--browser firefox</code> to check in a second browser.</p>
+    ${localChanges ? `<details><summary class="sub">The run had local changes that are not in that commit (${localChanges})</summary>${list((tested.changedFiles ?? []).map((f) => '`' + f + '`'))}<p class="sub">Setup says how to make them. A replay without them tests the commit alone.</p></details>` : ''}
+  </div></details></section>` : ''}
+
+  ${data.checkChanges?.length ? `<section id="check-changes">
+    <h2>Checks that changed after the first run</h2>
+    <p class="sub">Each scenario's checks are kept from its first run. These were taken out or rewritten afterwards. A wrong label is a fair reason; a check loosened to get past a failure is not.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Scenario</th><th>First run checked</th><th>Now checks</th><th>Why</th></tr></thead>
+      <tbody>${data.checkChanges.map((c) => `<tr><td class="id">${esc(c.scenario)}${c.scenarioRemoved ? '<br><span class="pill not-run">removed</span>' : ''}</td>
+        <td>${list(c.removed)}</td><td>${list(c.added) || '—'}</td><td>${md(c.why)}</td></tr>`).join('')}</tbody>
+    </table></div>
+  </section>` : ''}
+
+  ${data.findings?.length ? `<section><h2>Findings</h2>${data.findings.map((f, i) => `
+    <article class="finding">
+      <div class="scenario-head"><h3>${i + 1}. ${md(f.title)}</h3><span class="pill ${esc(f.severity)}">${esc(f.severity)}</span></div>
+      <dl><dt>Role, width</dt><dd>${md(f.role)}</dd><dt>Steps</dt><dd>${list(f.steps, true)}</dd>
+      <dt>Expected</dt><dd>${md(f.expected)}</dd><dt>Got</dt><dd>${md(f.got)}</dd></dl>
+      ${media(f.media)}
+    </article>`).join('')}</section>` : ''}
+
+  ${data.scenarios.map((s) => `
+  <section id="${esc(s.id)}">
+    <div class="scenario-head"><span class="eyebrow">${esc(s.id)}</span><h2>${md(s.name)}</h2><span class="pill ${esc(s.result)}">${esc(s.result)}</span></div>
+    <p class="sub">${md(s.role)} · ${esc(s.viewport)}${s.startAt ? ` · starts at ${md(s.startAt)}` : ''}</p>
+    ${media(s.media)}
+    <div class="tablewrap"><table>
+      <thead><tr><th></th><th>#</th><th>Do this</th><th>Check</th></tr></thead>
+      <tbody>${s.steps.map((st, j) => { const id = `${s.id}.${j + 1}`; return `
+        <tr data-step="${esc(id)}"><td class="check"><input type="checkbox" id="c-${esc(id)}" aria-label="Done: ${esc(id)}"></td>
+        <td class="id">${esc(id)}${st.status && st.status !== 'pass' ? `<br><span class="pill ${esc(st.status)}">${esc(st.status)}</span>` : ''}</td>
+        <td>${md(st.action)}</td><td>${md(st.expected)}${st.error ? `<p class="sub">Got: ${esc(st.error)}</p>` : ''}${media(st.media)}</td></tr>`; }).join('')}</tbody>
+    </table></div>
+    ${s.errors?.length ? `<details><summary class="sub">Console, network and layout (${s.errors.length})</summary>${list(s.errors.map((e) => '`' + e.replace(/`/g, "'") + '`'))}</details>` : ''}
+  </section>`).join('')}
+
+  ${layoutPages.length ? `<section id="layout">
+    <h2>Layout</h2>
+    <p><b>${layoutProblems ? `${problemCount(layoutProblems)} marked` : 'No problem marked'}</b> <span class="sub">in ${layoutPages.length} page and size pairs, at the window sizes people use.</span></p>
+    <details><summary class="sub">What the detector marks</summary><p class="sub">Text crushed into a narrow column (squeezed), elements past the right edge with nothing to scroll (offscreen) and text cut off with no ellipsis (clipped), each drawn on the screenshot. It sees only what is rendered: a modal, a menu or an empty state is checked in a scenario.</p></details>
+    <details class="fold"${layoutProblems ? ' open' : ''}><summary class="sub">Screenshots by window size</summary><div>
+    <div class="tabs" role="tablist" aria-label="Window size">${layoutSizes.map((size, i) => { const n = layoutPages.filter((p) => sizeKey(p) === sizeKey(size)).reduce((sum, p) => sum + p.findings.length, 0); return `
+      <button type="button" role="tab" id="layout-tab-${i}" aria-controls="layout-panel-${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"><span>${esc(sizeName(size))}${n ? `<span class="pill fail">${n}<span class="sr"> ${n === 1 ? 'problem' : 'problems'}</span></span>` : ''}</span>${sizeNote(size) ? `<small>${esc(sizeNote(size))}</small>` : ''}</button>`; }).join('')}</div>
+    ${layoutSizes.map((size, i) => `
+    <div class="layout-panel" role="tabpanel" tabindex="0" id="layout-panel-${i}" aria-labelledby="layout-tab-${i}"${i === 0 ? '' : ' hidden'}>
+      ${layoutPages.filter((p) => sizeKey(p) === sizeKey(size)).map(layoutPage).join('')}
+    </div>`).join('')}
+    </div></details>
+  </section>` : ''}
+
+  ${data.memory ? `<section id="memory">
+    <h2>Memory</h2>
+    <p class="sub">Each page was opened and closed several times with a heap snapshot after each step. A leak is an object that stays after the page closed; a shape that piles up grows on every visit.</p>
+    <div class="tablewrap"><table class="memory">
+      <thead><tr><th>Page</th><th>Result</th><th>Leaks</th><th>Heap growth per visit</th><th>Piles up</th></tr></thead>
+      <tbody>${data.memory.pages.map((p) => `<tr>
+        <td><code>${esc(p.path)}</code><br><span class="sub">${esc(p.portal ?? '')}</span></td>
+        <td><span class="pill ${esc(p.verdict)}">${esc(p.verdict.replace(/-/g, ' '))}</span>${p.error ? `<p class="sub">${esc(p.error)}</p>` : ''}</td>
+        <td>${p.leaks ?? '—'}${p.retainedKB ? ` <span class="sub">(${p.retainedKB} KB)</span>` : ''}</td>
+        <td>${p.growthPerVisitKB === undefined ? '—' : `${p.growthPerVisitKB} KB`}</td>
+        <td>${(p.pilingShapes ?? []).map((s) => `<code>${esc(s.shape)}</code> <span class="sub">${esc(s.counts.join(' → '))}, +${s.grewKB} KB</span>`).join('<br>') || '—'}</td></tr>`).join('')}</tbody>
+    </table></div>
+    ${(data.memory.leaks ?? []).map((l, i) => `
+    <article class="finding memory">
+      <div class="scenario-head"><h3>${i + 1}. ${md(l.title)}</h3>${l.introducedHere ? '<span class="pill major">this change</span>' : '<span class="pill minor">already on main</span>'}</div>
+      <dl><dt>Page</dt><dd>${md(l.page)}${l.retainedKB ? ` · ${l.retainedKB} KB retained` : ''}</dd>
+      <dt>Held by</dt><dd><code>${esc(l.heldBy)}</code></dd><dt>Where</dt><dd>${md(l.where)}</dd>
+      <dt>Why it stays</dt><dd>${md(l.why)}</dd><dt>Fix</dt><dd>${md(l.fix)}</dd></dl>
+    </article>`).join('')}
+  </section>` : ''}
+
+  ${data.notTestable?.length ? `<section><h2>Not testable through the UI</h2>${list(data.notTestable)}</section>` : ''}
+  ${data.needsLive?.length ? `<section><h2>Needs a live run</h2>${list(data.needsLive)}</section>` : ''}
+  ${data.assumedAbsent?.length ? `<section><h2>Weaker "not shown" checks</h2>
+    <p class="sub">A check that something is not on screen also passes when its name is misspelled, because a misspelled name is never on screen either. So each one is normally paired with a step that does see the same thing, which proves the name is right. These checks have no pair, so a typo in them would go unnoticed. The reason says why no pair was possible.</p>
+    ${list(data.assumedAbsent.map((a) => `**${a.step}** checks that ${a.check}. No pair because ${a.why.replace(/^./, (c) => c.toLowerCase()).replace(/\.?$/, '.')}`))}</section>` : ''}
+  </div>
+  `;
+  document.getElementById('app').innerHTML = html;
+
+  let checks = load();
+  const sync = () => {
+    let done = 0;
+    document.querySelectorAll('tr[data-step]').forEach((row) => {
+      const on = !!checks[row.dataset.step];
+      row.querySelector('input').checked = on;
+      row.classList.toggle('done', on);
+      done += on;
+    });
+    document.getElementById('count').textContent = `${done} / ${totalSteps} checked`;
+    document.getElementById('bar').style.width = totalSteps ? `${(done / totalSteps) * 100}%` : '0';
+  };
+  document.getElementById('app').addEventListener('change', (e) => {
+    const row = e.target.closest('tr[data-step]');
+    if (!row) return;
+    checks[row.dataset.step] = e.target.checked;
+    save(checks);
+    sync();
+  });
+  document.getElementById('reset').addEventListener('click', () => { checks = {}; save(checks); sync(); });
+  sync();
+
+  const layoutTabs = [...document.querySelectorAll('#layout [role="tab"]')];
+  const showLayoutTab = (chosen, focus) => layoutTabs.forEach((tab) => {
+    const on = tab === chosen;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !on;
+    if (on && focus) tab.focus();
+  });
+  layoutTabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => showLayoutTab(tab));
+    tab.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (step) showLayoutTab(layoutTabs[(i + step + layoutTabs.length) % layoutTabs.length], true);
+    });
+  });
+  document.querySelectorAll('.layout-page').forEach((article) => {
+    const light = (index, on) => article.querySelector(`.layout-box[data-box="${index}"]`)?.classList.toggle('lit', on);
+    article.querySelectorAll('[data-lights]').forEach((item) => {
+      const index = item.dataset.lights;
+      item.addEventListener('mouseenter', () => light(index, true));
+      item.addEventListener('mouseleave', () => light(index, false));
+      item.addEventListener('focus', () => light(index, true));
+      item.addEventListener('blur', () => light(index, false));
+      const showBox = () => article.querySelector(`.layout-box[data-box="${index}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      item.addEventListener('click', showBox);
+      item.addEventListener('keydown', (e) => { if (e.key === 'Enter') showBox(); });
+    });
+    article.querySelector('[data-actual]')?.addEventListener('click', (e) => {
+      e.target.setAttribute('aria-pressed', String(article.querySelector('.canvas').classList.toggle('actual')));
+    });
+  });
+  const tocLinks = [...document.querySelectorAll('.toc a')];
+  const sectionOf = (link) => document.getElementById(link.getAttribute('href').slice(1));
+  document.querySelector('.toc').addEventListener('click', (e) => {
+    const link = e.target.closest('a');
+    const fold = link && sectionOf(link).querySelector(':scope > details.fold');
+    if (fold) fold.open = true;
+  });
+  const inView = new IntersectionObserver((entries) => entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+    tocLinks.forEach((link) => link.setAttribute('aria-current', String(sectionOf(link) === entry.target)));
+  }), { rootMargin: '-15% 0px -75% 0px' });
+  tocLinks.forEach((link) => inView.observe(sectionOf(link)));
+
+  const copyButton = document.getElementById('copy-scenarios');
+  if (copyButton) {
+    const fileText = document.getElementById('scenarios-text');
+    const status = document.getElementById('copy-scenarios-status');
+    let scenarioFile = null;
+    fetch(data.replayFile).then((response) => (response.ok ? response.text() : Promise.reject(new Error(response.status))))
+      .then((text) => { scenarioFile = text; fileText.textContent = text; })
+      .catch(() => { fileText.textContent = 'The scenario file did not load. Open this page from its published link, where ' + data.replayFile + ' sits beside it.'; });
+    const selectFile = () => {
+      if (!scenarioFile) { status.textContent = 'The scenario file has not loaded, so there is nothing to copy yet.'; return; }
+      document.getElementById('scenarios-details').open = true;
+      const range = document.createRange();
+      range.selectNodeContents(fileText);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      status.textContent = 'Selected below. Copy it with your keyboard.';
+    };
+    copyButton.addEventListener('click', () => {
+      if (!scenarioFile || !navigator.clipboard) return selectFile();
+      navigator.clipboard.writeText(scenarioFile).then(() => { status.textContent = 'Copied.'; }, selectFile);
+    });
+  }
+})();
+</script>

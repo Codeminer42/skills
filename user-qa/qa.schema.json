@@ -1,0 +1,1157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "user-qa/qa.schema.json",
+  "title": "user-qa run",
+  "description": "One QA run of a pull request: the scenarios qa-run.mjs plays in the browser and the page qa-artifact.mjs publishes. Fields marked as written by qa-run.mjs are filled in by the runner; leave them out when writing the plan.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "key",
+    "title",
+    "branch",
+    "base",
+    "mode",
+    "apps",
+    "result",
+    "setup",
+    "scenarios"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^(PR-[0-9]+|BRANCH-[A-Za-z0-9._-]+)$",
+      "description": "PR-<number>, e.g. PR-480, or BRANCH-<branch slug> when the branch has no PR."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "description": "What the PR delivers, in the customer's words. Not the PR title if that names code."
+    },
+    "pr": {
+      "type": "object",
+      "description": "The PR under test. Left out when the current branch has no PR.",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "url"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/[0-9]+$"
+        },
+        "commentUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Written by qa-artifact.mjs link: the one QA comment on the PR, updated in place on a re-run."
+        },
+        "artifactUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Written by qa-artifact.mjs link: the published page, also linked on the PR."
+        }
+      }
+    },
+    "branch": {
+      "type": "string"
+    },
+    "base": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "live",
+        "mock"
+      ],
+      "description": "live: the user's running stack. mock: the branch's own app over MSW."
+    },
+    "modeReason": {
+      "type": "string",
+      "description": "Why this mode, e.g. 'both servers answered'."
+    },
+    "tested": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The code the scenarios ran on. You write `from`; qa-run.mjs writes the rest on every run.",
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The checkout whose code the apps serve, as a path: the repo root in live mode, the scratch worktree in mock mode. Never published."
+        },
+        "commit": {
+          "type": "string",
+          "description": "Written by qa-run.mjs: the commit checked out there."
+        },
+        "tree": {
+          "type": "string",
+          "description": "Written by qa-run.mjs: the Git tree of the files as they were on disk, uncommitted and untracked ones included. It equals a commit's tree exactly when the same files are committed."
+        },
+        "changedFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Written by qa-run.mjs: the files that differed from the commit, at most 40."
+        },
+        "changedFileCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Written by qa-run.mjs: how many files differed from the commit."
+        },
+        "at": {
+          "type": "string",
+          "description": "Written by qa-run.mjs: when the run ended, ISO 8601."
+        }
+      }
+    },
+    "driver": {
+      "type": "string",
+      "description": "Written by qa-run.mjs."
+    },
+    "date": {
+      "type": "string",
+      "description": "Written by qa-run.mjs, YYYY-MM-DD."
+    },
+    "apps": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Base URL of each app the scenarios use, keyed by the names in .claude/user-qa.json. The first one is the default.",
+      "additionalProperties": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "login": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "do"
+      ],
+      "description": "How to log in, run by every { \"login\": <role> } step. Values may use ${email} and ${password}, read from .credentials.json next to qa.json, which is never published.",
+      "properties": {
+        "do": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        "check": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assertion"
+          }
+        },
+        "perMinute": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The backend's login rate limit, so the runner spaces logins against a real backend. Left out: no spacing.",
+          "properties": {
+            "account": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 3,
+          "description": "One line for a product owner: what works and what does not."
+        },
+        "verdict": {
+          "enum": [
+            "ready",
+            "not-ready",
+            "blocked"
+          ],
+          "description": "Written by qa-run.mjs. Change it only to downgrade, when a finding outside the steps (a console error) blocks the release."
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "readFirst": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Warnings a tester needs before starting, such as a step that cannot be undone."
+    },
+    "setup": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Numbered setup a person follows: branch, servers and ports, logins, records to find, window sizes.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "A copy-pasteable command or diff."
+          }
+        }
+      }
+    },
+    "accounts": {
+      "type": "array",
+      "description": "Who to log in as. Never a password.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "account",
+          "where"
+        ],
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string",
+            "description": "Where a teammate gets the credentials."
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "severity",
+          "role",
+          "steps",
+          "expected",
+          "got"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What a user sees go wrong, in plain words."
+          },
+          "severity": {
+            "enum": [
+              "blocker",
+              "major",
+              "minor",
+              "cosmetic"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "description": "Role and window size, e.g. 'Manager, 1440x900'."
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "expected": {
+            "type": "string"
+          },
+          "got": {
+            "type": "string"
+          },
+          "media": {
+            "$ref": "#/$defs/mediaList"
+          }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "role",
+          "steps"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][0-9]?$",
+            "description": "A, B, C… Step ids become A.1, A.2."
+          },
+          "name": {
+            "type": "string",
+            "description": "The user's goal, e.g. 'Send a product request'."
+          },
+          "fullFlow": {
+            "type": "boolean",
+            "description": "A full flow: one journey through everything the change delivers in one app, from the first screen to the last. The first scenario is one; a change in several apps has one per app."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role this scenario logs in as, or 'Anyone' when logged out."
+          },
+          "app": {
+            "description": "Which app in apps. Defaults to the first."
+          },
+          "viewport": {
+            "type": "string",
+            "pattern": "^[0-9]{3,4}x[0-9]{3,4}$",
+            "default": "1440x900",
+            "description": "1440x900, or 390x844 for screens people use on a phone."
+          },
+          "serial": {
+            "type": "boolean",
+            "description": "Run this scenario alone, after the others, in file order: it writes or deletes data, or moves the user to another organization."
+          },
+          "startAt": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/step"
+            }
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "fail",
+              "blocked"
+            ],
+            "description": "Written by qa-run.mjs."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Written by qa-run.mjs: console errors, failed requests, sideways scroll."
+          },
+          "media": {
+            "$ref": "#/$defs/mediaList"
+          },
+          "feature": {
+            "type": "string",
+            "description": "Demo only: the id of the feature this scenario shows."
+          },
+          "caption": {
+            "type": "string",
+            "minLength": 3,
+            "description": "Demo only: the video's caption when its feature has more than one."
+          }
+        }
+      }
+    },
+    "checkChanges": {
+      "type": "array",
+      "description": "Written by qa-run.mjs: the checks a scenario had on its first run and no longer has. You write `why`.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenario",
+          "removed",
+          "added"
+        ],
+        "properties": {
+          "scenario": {
+            "type": "string"
+          },
+          "scenarioRemoved": {
+            "type": "boolean",
+            "description": "The scenario itself is gone from the file."
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "why": {
+            "type": "string",
+            "minLength": 10,
+            "description": "You write this: why the first check was wrong, in one sentence a reviewer can verify, such as \"the button is labelled Save changes, not Save\". qa-artifact.mjs build refuses a change with no reason."
+          }
+        }
+      }
+    },
+    "recorded": {
+      "type": "object",
+      "description": "Only in the scenario file qa-artifact.mjs build publishes: the status each step had in the run, keyed by step id (A.1). qa-replay.mjs compares a replay against it.",
+      "additionalProperties": {
+        "enum": [
+          "pass",
+          "fail",
+          "blocked",
+          "not-run"
+        ]
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pages"
+      ],
+      "description": "The layout check of the screens the change touches, at each window size. Your project's layout checker writes `pages`, one per page, size and sidebar state, and a second run replaces the same one. The page shows them under Layout, one tab per size, with each problem drawn on the screenshot.",
+      "properties": {
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "portal",
+              "path",
+              "width",
+              "sidebar",
+              "findings"
+            ],
+            "properties": {
+              "portal": {
+                "type": "string",
+                "description": "The app the page belongs to, as named in apps."
+              },
+              "path": {
+                "type": "string"
+              },
+              "width": {
+                "type": "string",
+                "description": "The window width checked, such as 768, or 1920@1.25x under zoom."
+              },
+              "sidebar": {
+                "enum": [
+                  "open",
+                  "collapsed"
+                ]
+              },
+              "inflate": {
+                "type": "number",
+                "description": "How much every string was grown, 0.4 for 40 percent."
+              },
+              "viewport": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "properties": {
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The screen this window stands for, such as \"14-inch MacBook Pro\"."
+                  }
+                },
+                "description": "The window the page was loaded in. The page draws a line where this window ends on the screenshot."
+              },
+              "page": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "properties": {
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  }
+                },
+                "description": "The size of the screenshot in CSS pixels, which the boxes are placed against."
+              },
+              "shot": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "file",
+                  "alt"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "pattern": "\\.(png|jpe?g|webp)$",
+                    "description": "Relative to qa.json."
+                  },
+                  "alt": {
+                    "type": "string"
+                  }
+                }
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "text"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "squeezed",
+                        "offscreen",
+                        "clipped",
+                        "unreachable"
+                      ],
+                      "description": "squeezed: text crushed into a narrow column. offscreen: past the right edge with no scroll. clipped: cut off with no ellipsis. unreachable: the page did not open."
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "where": {
+                      "type": "string"
+                    },
+                    "box": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "integer"
+                        },
+                        "y": {
+                          "type": "integer"
+                        },
+                        "width": {
+                          "type": "integer"
+                        },
+                        "height": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pages"
+      ],
+      "description": "Optional. A memory check of the screens the change touches, written by your project's own checker with --qa; you write `leaks` after checking each one against the code.",
+      "properties": {
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "portal",
+              "path",
+              "verdict"
+            ],
+            "properties": {
+              "portal": {
+                "type": "string",
+                "description": "The app the page belongs to, as named in apps."
+              },
+              "path": {
+                "type": "string"
+              },
+              "verdict": {
+                "enum": [
+                  "clean",
+                  "leaks",
+                  "piles-up",
+                  "could-not-run"
+                ]
+              },
+              "leaks": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "retainedKB": {
+                "type": "number",
+                "minimum": 0
+              },
+              "growthPerVisitKB": {
+                "type": "number"
+              },
+              "pilingShapes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "shape",
+                    "counts",
+                    "grewKB"
+                  ],
+                  "properties": {
+                    "shape": {
+                      "type": "string"
+                    },
+                    "counts": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "grewKB": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                }
+              },
+              "error": {
+                "type": "string"
+              },
+              "resultsDir": {
+                "type": "string",
+                "description": "Relative to qa.json: the heap snapshots and leaks.json of this page."
+              }
+            }
+          }
+        },
+        "leaks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page",
+              "title",
+              "heldBy",
+              "where",
+              "why",
+              "fix",
+              "introducedHere"
+            ],
+            "properties": {
+              "page": {
+                "type": "string",
+                "description": "The page and portal, e.g. '/orders, web app'."
+              },
+              "title": {
+                "type": "string",
+                "description": "What stays in memory, in plain words."
+              },
+              "retainedKB": {
+                "type": "number",
+                "minimum": 0
+              },
+              "heldBy": {
+                "type": "string",
+                "description": "The short retainer chain, from the root that holds it to the object."
+              },
+              "where": {
+                "type": "string",
+                "description": "The component or module and its file, e.g. `LiveRefresh` in `apps/frontend/src/transactions/live-refresh.tsx`."
+              },
+              "why": {
+                "type": "string",
+                "description": "Why the object is not released when the page closes."
+              },
+              "fix": {
+                "type": "string",
+                "description": "The smallest change that releases it."
+              },
+              "introducedHere": {
+                "type": "boolean",
+                "description": "True when the code that holds it is in this change."
+              }
+            }
+          }
+        }
+      }
+    },
+    "notTestable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Items with no screen, and the spec that covers each."
+    },
+    "needsLive": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Mock mode only: scenarios that depend on what the real backend decides."
+    }
+  },
+  "$defs": {
+    "target": {
+      "description": "An element as a person sees it. Prefer role + name, then label, placeholder, text. Never a CSS selector.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Visible text, same as { \"text\": … }."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role"
+          ],
+          "properties": {
+            "role": {
+              "enum": [
+                "button",
+                "link",
+                "textbox",
+                "checkbox",
+                "radio",
+                "combobox",
+                "option",
+                "listbox",
+                "menu",
+                "menuitem",
+                "menuitemcheckbox",
+                "tab",
+                "tabpanel",
+                "dialog",
+                "alertdialog",
+                "alert",
+                "status",
+                "heading",
+                "row",
+                "cell",
+                "columnheader",
+                "table",
+                "grid",
+                "switch",
+                "searchbox",
+                "spinbutton",
+                "slider",
+                "navigation",
+                "region",
+                "img",
+                "list",
+                "listitem",
+                "tooltip",
+                "progressbar"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "The accessible name: the button text, the field label, the aria-label."
+            },
+            "exact": {
+              "type": "boolean"
+            },
+            "nth": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "within": {
+              "$ref": "#/$defs/target",
+              "description": "Look only inside this element, when the same control appears more than once."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "exact": {
+              "type": "boolean"
+            },
+            "nth": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "within": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "placeholder"
+          ],
+          "properties": {
+            "placeholder": {
+              "type": "string"
+            },
+            "exact": {
+              "type": "boolean"
+            },
+            "nth": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "within": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "exact": {
+              "type": "boolean"
+            },
+            "nth": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "within": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        }
+      ]
+    },
+    "action": {
+      "description": "One thing a person does. Exactly one verb per object.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "login"
+          ],
+          "properties": {
+            "login": {
+              "type": "string",
+              "description": "A role in .credentials.json."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "goto"
+          ],
+          "properties": {
+            "goto": {
+              "type": "string",
+              "pattern": "^/",
+              "description": "A path. Only when the scenario is 'open it by its address'; otherwise click through the navigation."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "click"
+          ],
+          "properties": {
+            "click": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tick"
+          ],
+          "properties": {
+            "tick": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fill",
+            "value"
+          ],
+          "properties": {
+            "fill": {
+              "$ref": "#/$defs/target"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "select",
+            "option"
+          ],
+          "properties": {
+            "select": {
+              "$ref": "#/$defs/target"
+            },
+            "option": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "press"
+          ],
+          "properties": {
+            "press": {
+              "type": "string",
+              "description": "A key: Tab, Enter, Escape, Space, ArrowDown, Shift+Tab."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reload"
+          ],
+          "properties": {
+            "reload": {
+              "const": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "back"
+          ],
+          "properties": {
+            "back": {
+              "const": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "wait"
+          ],
+          "properties": {
+            "wait": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            }
+          }
+        }
+      ]
+    },
+    "assertion": {
+      "description": "What should be on screen. Each one waits up to 8 seconds. A notSee needs a step elsewhere in the file that sees or uses the same target (same role and name, label, placeholder or text), or a noControl reason.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "see"
+          ],
+          "properties": {
+            "see": {
+              "$ref": "#/$defs/target"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "notSee"
+          ],
+          "properties": {
+            "notSee": {
+              "$ref": "#/$defs/target"
+            },
+            "noControl": {
+              "type": "string",
+              "minLength": 10,
+              "description": "Only when no scenario can show this element at all, such as an error message that must never appear: why. Without it, some other step in the file has to see or use the same target and pass, so a mistyped name cannot pass as absence. The page lists every check that carries this."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "Text the address must contain."
+            }
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "do"
+          ]
+        },
+        {
+          "required": [
+            "action"
+          ]
+        }
+      ],
+      "properties": {
+        "do": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        "check": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assertion"
+          }
+        },
+        "action": {
+          "type": "string",
+          "description": "What the person does. Leave out to have it written from do."
+        },
+        "expected": {
+          "type": "string",
+          "description": "What they should see. Leave out to have it written from check."
+        },
+        "shot": {
+          "type": "boolean",
+          "description": "Screenshot after this step. Failed steps are always screenshotted."
+        },
+        "fullPage": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "blocked",
+            "not-run"
+          ],
+          "description": "Written by qa-run.mjs."
+        },
+        "error": {
+          "type": "string",
+          "description": "Written by qa-run.mjs."
+        },
+        "media": {
+          "$ref": "#/$defs/mediaList"
+        }
+      }
+    },
+    "mediaList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "alt"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "\\.(png|jpe?g|webp|gif|mp4|webm|mov)$",
+            "description": "Relative to qa.json."
+          },
+          "alt": {
+            "type": "string"
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "Written by qa-run.mjs; replaced on every run."
+          }
+        }
+      }
+    }
+  }
+}
