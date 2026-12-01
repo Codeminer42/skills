@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Checks this repository's Architecture Decision Records: each record's name,
-# heading, sections and status, the index in its folder's README, the relative
-# links in every file agents read, and every place code or docs cite a record.
+# heading, sections and status, the two indexes in its folder (README.md lists
+# every record, INDEX.md only the ones that still stand), the relative links in
+# every file agents read, and every place code or docs cite a record.
 # Installed by the adr-setup skill, whose tests cover every rule here. Needs
 # bash, git and a POSIX awk; runs on bash 3.2 (macOS) and mawk (Ubuntu) too.
 #
 #   scripts/adr.sh                  check
 #   scripts/adr.sh --base <commit>  also check merged records against <commit>
-#   scripts/adr.sh --fix            regenerate the indexes, then check
+#   scripts/adr.sh --fix            regenerate both indexes, then check
 #   scripts/adr.sh new "<title>"    create a record from the template
 #
 # The awk programs are single-quoted on purpose: bash must not expand them.
@@ -179,20 +180,32 @@ function check_records(   i, j, s, sections, path) {
   }
 }
 function escape_cell(text) { return replace_all(text, "|", "\\|") }
+# A record stands until it is deprecated or superseded. Rejected ones stand
+# too: they keep anyone from proposing the same thing again blindly.
+function stands(i) { return rstatus[i] != "Superseded" && rstatus[i] != "Deprecated" }
+function link_to(i) { return "[" (rtitle[i] != "" ? rtitle[i] : stem_of(rfile[i])) "](./" rfile[i] ")" }
+# "; supersedes [title](./file.md), …" for the records i replaced, or "".
+function supersedes(i,   j, out) {
+  out = ""
+  for (j = 1; j <= records; j++)
+    if (j != i && rstatus[j] == "Superseded" && superseder(j) == i) out = out (out != "" ? ", " : "") link_to(j)
+  return out != "" ? "; supersedes " out : ""
+}
 function status_cell(i,   j, title) {
   if (rstatus[i] != "Superseded") return rstatus_text[i]
   j = superseder(i)
   title = j && rtitle[j] != "" ? rtitle[j] : stem_of(rby[i])
   return "Superseded by [" title "](./" rby[i] ")"
 }
-# Fills expected[1..n] with the index rows for dir and returns n.
-function index_rows(dir,   i, count) {
+# Fills expected[1..n] with the index rows for dir and returns n: every
+# record for README.md, the ones that stand for INDEX.md.
+function index_rows(dir, standing,   i, count) {
   count = 0
   for (i = 1; i <= records; i++) {
-    if (rdir[i] != dir) continue
+    if (rdir[i] != dir || (standing && !stands(i))) continue
     expected[++count] = substr(rfile[i], 1, 4) "-" substr(rfile[i], 5, 2) "-" substr(rfile[i], 7, 2) \
       " | [" escape_cell(rtitle[i] != "" ? rtitle[i] : stem_of(rfile[i])) "](./" rfile[i] ")" \
-      " | " escape_cell(status_cell(i))
+      " | " escape_cell(standing ? rstatus_text[i] supersedes(i) : status_cell(i))
   }
   return count
 }
@@ -237,9 +250,13 @@ function linked_file(row,   cell) {
   sub(/^\.\//, "", cell)
   return cell
 }
-function check_index(dir,   path, n, rows, count, i, text, same, problems, file, row_for, files) {
-  path = dir "/README.md"
-  if ((getline probe < path) < 0) { v(path ": is missing; it holds the index"); return }
+function check_index(dir, name,   standing, path, n, rows, count, i, text, same, problems, file, row_for, files) {
+  standing = name == "INDEX.md"
+  path = dir "/" name
+  if ((getline probe < path) < 0) {
+    v(path (standing ? ": is missing; it lists the records that still stand" ENVIRON["FIX_HINT"] : ": is missing; it holds the index"))
+    return
+  }
   close(path)
   n = read_lines(path)
   index_table(n)
@@ -252,7 +269,7 @@ function check_index(dir,   path, n, rows, count, i, text, same, problems, file,
     actual[++rows] = text
     actual_line[rows] = L[i]
   }
-  count = index_rows(dir)
+  count = index_rows(dir, standing)
   same = rows == count
   for (i = 1; same && i <= count; i++) if (actual[i] != expected[i]) same = 0
   if (same) return
@@ -269,16 +286,26 @@ function check_index(dir,   path, n, rows, count, i, text, same, problems, file,
   }
   for (i = 1; i <= rows; i++) {
     file = linked_file(actual_line[i])
-    if (file == "" || !(file in files)) { v(path ": the index lists " (file != "" ? file : actual[i]) ", which is not a record" ENVIRON["FIX_HINT"]); problems++ }
+    if (file != "" && (dir "\t" file) in by_key && !(file in files))
+      v(path ": the index lists " file ", which is " tolower(rstatus[by_key[dir "\t" file]]) "; it lists only records that still stand" ENVIRON["FIX_HINT"])
+    else if (file == "" || !(file in files)) v(path ": the index lists " (file != "" ? file : actual[i]) ", which is not a record" ENVIRON["FIX_HINT"])
+    else continue
+    problems++
   }
   if (!problems) v(path ": the index rows are out of order, oldest first" ENVIRON["FIX_HINT"])
 }
-function fix_index(dir, out,   path, n, count, i, at, m) {
-  path = dir "/README.md"
-  if ((getline probe < path) < 0) return
-  close(path)
-  n = read_lines(path)
-  count = index_rows(dir)
+function fix_index(dir, name, out,   standing, path, n, count, i, at, m) {
+  standing = name == "INDEX.md"
+  path = dir "/" name
+  if ((getline probe < path) >= 0) {
+    close(path)
+    n = read_lines(path)
+  } else if (standing) {
+    L[1] = "# Decisions in effect"; L[2] = ""
+    L[3] = "The records in this folder that still stand, oldest first. [README.md](./README.md) lists every record."
+    n = 3
+  } else return
+  count = index_rows(dir, standing)
   table[1] = "| Date | Decision | Status |"; table[2] = "| --- | --- | --- |"
   for (i = 1; i <= count; i++) table[i + 2] = "| " expected[i] " |"
   count += 2
@@ -395,12 +422,15 @@ BEGIN {
   records = load_records()
   dir_count = split(ENVIRON["EXISTING_DIRS"], dirs, "\n")
   if (ENVIRON["MODE"] == "fix") {
-    for (d = 1; d <= dir_count; d++) if (dirs[d] != "") fix_index(dirs[d], ENVIRON["WORK"] "/readme." d)
+    for (d = 1; d <= dir_count; d++) if (dirs[d] != "") {
+      fix_index(dirs[d], "README.md", ENVIRON["WORK"] "/readme." d)
+      fix_index(dirs[d], "INDEX.md", ENVIRON["WORK"] "/standing." d)
+    }
     exit
   }
   print "R\t" records
   check_records()
-  for (d = 1; d <= dir_count; d++) if (dirs[d] != "") check_index(dirs[d])
+  for (d = 1; d <= dir_count; d++) if (dirs[d] != "") { check_index(dirs[d], "README.md"); check_index(dirs[d], "INDEX.md") }
   check_unread_folders()
   while ((getline path < ENVIRON["DOCUMENTS"]) > 0) extract_links(path)
   citations = 0
@@ -500,7 +530,7 @@ list_records() {
     for path in "$dir"/*.md; do
       [ -f "$path" ] || continue
       file=${path##*/}
-      case $file in README.md | template.md) continue ;; esac
+      case $file in README.md | INDEX.md | template.md) continue ;; esac
       if ! valid_name "$file"; then
         violation "$path: a record is named YYYYMMDDHHMM-<decision-slug>.md"
         continue
@@ -545,6 +575,7 @@ list_documents() {
   local dir
   while IFS= read -r dir; do
     if [ -f "$dir/README.md" ]; then printf '%s\n' "$dir/README.md"; fi
+    if [ -f "$dir/INDEX.md" ]; then printf '%s\n' "$dir/INDEX.md"; fi
   done < <(existing_dirs)
   { grep -E "$GUIDE" "$work/files" || true; } | while IFS= read -r path; do
     if ! in_records "$path"; then printf '%s\n' "$path"; fi

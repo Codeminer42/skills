@@ -55,6 +55,7 @@ const installed =
 // What the skill writes on a fresh repository, before the index is filled.
 const baseline = () => ({
   'docs/adr/README.md': asset('README.md'),
+  'docs/adr/INDEX.md': asset('INDEX.md'),
   'docs/adr/template.md': asset('template.md'),
   [FIRST]: installed()(asset('first-adr.md')),
   'AGENTS.md': `# Agents\n\n${installed()(asset('agent-instructions.md'))}${installed()(asset('agent-instructions-check.md'))}`,
@@ -149,7 +150,7 @@ function fails(result, ...expected) {
         assert.deepEqual(result.warnings, []);
         assert.match(
           result.stdout,
-          /^adr: 1 records in 1 folder\(s\), 2 links, 1 citations$/m,
+          /^adr: 1 records in 1 folder\(s\), 7 links, 2 citations$/m,
         );
       });
 
@@ -424,6 +425,92 @@ function fails(result, ...expected) {
         passes(run(root));
       });
 
+      it('lists only the records that stand in INDEX.md, each with the records it superseded', () => {
+        const root = repository({
+          'docs/adr/202610161300-use-mysql.md': record(
+            'Use MySQL',
+            'Superseded by [Use Postgres](./202610161400-use-postgres.md)',
+          ),
+          'docs/adr/202610161310-use-sqlite.md': record(
+            'Use SQLite',
+            'Superseded by [Use Postgres](./202610161400-use-postgres.md)',
+          ),
+          'docs/adr/202610161320-use-memcached.md': record(
+            'Use Memcached',
+            'Deprecated',
+          ),
+          'docs/adr/202610161330-use-mongodb.md': record(
+            'Use MongoDB',
+            'Rejected',
+          ),
+          'docs/adr/202610161400-use-postgres.md': record('Use Postgres'),
+          'docs/adr/202610161500-use-redis.md': record('Use Redis', 'Proposed'),
+        });
+        passes(run(root));
+        const index = readFileSync(join(root, 'docs/adr/INDEX.md'), 'utf8');
+        assert.ok(
+          index.endsWith(
+            '| Date | Decision | Status |\n| --- | --- | --- |\n' +
+              '| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n' +
+              '| 2026-10-16 | [Use MongoDB](./202610161330-use-mongodb.md) | Rejected |\n' +
+              '| 2026-10-16 | [Use Postgres](./202610161400-use-postgres.md) | Accepted; supersedes [Use MySQL](./202610161300-use-mysql.md), [Use SQLite](./202610161310-use-sqlite.md) |\n' +
+              '| 2026-10-16 | [Use Redis](./202610161500-use-redis.md) | Proposed |\n',
+          ),
+          index,
+        );
+        assert.equal(
+          index.split('## Index')[0],
+          asset('INDEX.md').split('## Index')[0],
+        );
+        const readme = readFileSync(join(root, 'docs/adr/README.md'), 'utf8');
+        for (const file of ['use-mysql', 'use-sqlite', 'use-memcached'])
+          assert.ok(readme.includes(`-${file}.md)`), file);
+      });
+
+      it('fails an INDEX.md that lists a record that no longer stands, or misses one that does', () => {
+        const root = repository({
+          'docs/adr/202610161300-use-mysql.md': record(
+            'Use MySQL',
+            'Superseded by [Use Postgres](./202610161400-use-postgres.md)',
+          ),
+          'docs/adr/202610161320-use-memcached.md': record(
+            'Use Memcached',
+            'Deprecated',
+          ),
+          'docs/adr/202610161400-use-postgres.md': record('Use Postgres'),
+        });
+        const index = readFileSync(join(root, 'docs/adr/INDEX.md'), 'utf8');
+        write(root, {
+          'docs/adr/INDEX.md': index.replace(
+            /^\| 2026-10-16 \| \[Use Postgres\].*\n/m,
+            '| 2026-10-16 | [Use MySQL](./202610161300-use-mysql.md) | Superseded by [Use Postgres](./202610161400-use-postgres.md) |\n' +
+              '| 2026-10-16 | [Use Memcached](./202610161320-use-memcached.md) | Deprecated |\n',
+          ),
+        });
+        fails(
+          run(root),
+          'docs/adr/INDEX.md: the index lists 202610161300-use-mysql.md, which is superseded; it lists only records that still stand; run <script> --fix',
+          'docs/adr/INDEX.md: the index lists 202610161320-use-memcached.md, which is deprecated; it lists only records that still stand; run <script> --fix',
+          'docs/adr/INDEX.md: the index has no row for 202610161400-use-postgres.md; run <script> --fix',
+        );
+        adr(root, ['--fix']);
+        passes(run(root));
+      });
+
+      it('fails a missing INDEX.md, and writes one', () => {
+        const root = repository({ 'docs/adr/INDEX.md': null }, { fix: false });
+        fails(
+          run(root),
+          'docs/adr/INDEX.md: is missing; it lists the records that still stand; run <script> --fix',
+        );
+        adr(root, ['--fix']);
+        assert.equal(
+          readFileSync(join(root, 'docs/adr/INDEX.md'), 'utf8'),
+          '# Decisions in effect\n\nThe records in this folder that still stand, oldest first. [README.md](./README.md) lists every record.\n\n## Index\n\n| Date | Decision | Status |\n| --- | --- | --- |\n| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n',
+        );
+        passes(run(root));
+      });
+
       it('fails a missing README', () => {
         const root = repository({
           'docs/adr/README.md': null,
@@ -482,7 +569,7 @@ function fails(result, ...expected) {
         });
         const result = run(root);
         passes(result);
-        assert.match(result.stdout, /, 6 links,/);
+        assert.match(result.stdout, /, 11 links,/);
       });
 
       it('does not read links in files agents are not pointed at', () => {
@@ -521,7 +608,7 @@ function fails(result, ...expected) {
         const result = run(root);
         passes(result);
         assert.deepEqual(result.warnings, []);
-        assert.match(result.stdout, /, 10 citations$/m);
+        assert.match(result.stdout, /, 13 citations$/m);
       });
 
       it('fails a citation that names no record, and one by number', () => {
@@ -837,7 +924,7 @@ describe('adr.sh output', () => {
     assert.equal(result.status, 1);
     assert.equal(
       result.stdout,
-      'adr: 5 records in 1 folder(s), 13 links, 14 citations\n',
+      'adr: 5 records in 1 folder(s), 21 links, 18 citations\n',
     );
     assert.deepEqual([...result.violations].sort(), [
       'AGENTS.md: links to docs/gone.md, which does not exist',
@@ -855,8 +942,8 @@ describe('adr.sh output', () => {
       'docs/adr/202610161303-use-mqtt.md: a merged record does not go from Deprecated to Accepted; from Deprecated it goes to Superseded',
       'docs/adr/202610161304-use-zeromq.md: a merged record is never deleted or renamed; supersede it with a new record',
       'docs/adr/README.md: links to ./202610161500-use-zero.md, which does not exist',
-      'docs/adr/README.md:52: cites 202610161500-use-zero, which is not a record',
-      'docs/adr/README.md:52: cites 202610161500-use-zero, which is not a record',
+      'docs/adr/README.md:56: cites 202610161500-use-zero, which is not a record',
+      'docs/adr/README.md:56: cites 202610161500-use-zero, which is not a record',
       'pkg/docs/adr: holds records the check does not read; add it to ADR_DIRS in <script>',
       'src/a.ts:3: cites 202610169999-use-nothing, which is not a record',
     ]);

@@ -1,10 +1,10 @@
 ---
 name: adr-setup
-description: Set up Architecture Decision Records (ADRs) in a repository. Creates the ADR folder, the template, an index README, a first ADR recording the adoption, and adds a section to AGENTS.md or CLAUDE.md so agents check existing decisions and record new ones while they work. Offers a check (a bash script, also wired into package.json scripts in Node projects) and writes the job for the project's own CI, so CI fails on malformed records, a stale index, dead links in agent instructions, citations of records that don't exist, and edits to merged records. Does nothing if the repo already uses ADRs, except offer the check to a repo this skill set up. Use when asked to set up ADRs, start using architecture decision records, add a decision log, bootstrap docs/adr, or add an ADR check or lint to CI.
+description: Set up Architecture Decision Records (ADRs) in a repository. Creates the ADR folder, the template, two indexes (a README listing every record, and an INDEX.md listing only the decisions still in effect, which agents read), a first ADR recording the adoption, and adds a section to AGENTS.md or CLAUDE.md so agents check existing decisions and record new ones while they work. Offers a check (a bash script, also wired into package.json scripts in Node projects) and writes the job for the project's own CI, so CI fails on malformed records, a stale index, dead links in agent instructions, citations of records that don't exist, and edits to merged records. Does nothing if the repo already uses ADRs, except offer the check to a repo this skill set up. Use when asked to set up ADRs, start using architecture decision records, add a decision log, bootstrap docs/adr, or add an ADR check or lint to CI.
 license: MIT
 metadata:
   author: talyssonoc
-  version: "1.1"
+  version: "1.2"
 ---
 
 # ADR setup
@@ -25,7 +25,11 @@ A log that drifts is worse than none. A stale record, or a code comment citing a
 - **Timestamps, not sequence numbers.** `0001-`, `0002-` collide when two branches add an ADR at the same time. Timestamps don't, and they keep the folder sorted.
 - **Statuses**: Proposed, Accepted, Rejected, Deprecated, Superseded (always with a link to the replacing ADR).
 - **Immutable.** Once written, only the status changes. A changed decision gets a new ADR that supersedes the old one.
-- **Index**: `README.md` in the ADR folder, with a table of date, linked decision, and status. Agents regenerate it.
+- **Two indexes**, both tables of date, linked decision and status, regenerated from the files:
+  - `INDEX.md` lists only the records that still stand: Accepted, Proposed and Rejected. A row also names the records it superseded. This is the file agents read.
+  - `README.md` is the full log, every record including deprecated and superseded ones.
+
+  An agent that reads the full log spends context on decisions that no longer hold, and may take a superseded one as current. Each supersession shrinks `INDEX.md` instead of growing it. Rejected records stay in it so an agent doesn't propose the same thing again.
 - **Citations** in code and docs name a record by its file name without `.md`, never by a number.
 
 ## Flow
@@ -43,7 +47,15 @@ Look for any form of ADRs before creating anything (skip `node_modules`, `vendor
 
 **If anything turns up, stop here. This skill is a no-op on such a repo.** Tell the user the project already uses ADRs, and say where (folder, tool, naming scheme), then finish without creating or changing any file. Don't recommend migrating, renaming, adopting this skill's conventions, or dropping their tooling: the team's existing practice wins.
 
-**One exception: this skill's own layout without the check.** The folder holds a `template.md`, a `README.md` with an `## Index` table, and records named `YYYYMMDDHHMM-<slug>.md`, but no `adr.sh` exists in the repo. An earlier version of this skill set the repo up. Don't redo the setup. Take that folder as `<adr-dir>`, run step 3, and if the user wants the check, go to step 9. Its records are already immutable, so leave the first ADR as it is: the bullet step 5 adds is for a fresh setup only. Run the check before reporting. Records written by hand since the setup may fail it, and 9e covers what to do then.
+**Two exceptions, both this skill's own layout.** The folder holds a `template.md`, a `README.md` with an `## Index` table, and records named `YYYYMMDDHHMM-<slug>.md`. An earlier version of this skill set the repo up. Don't redo the setup, and take that folder as `<adr-dir>`. Its records are already immutable, so leave the first ADR as it is: the bullets steps 5 and 6 describe are for a fresh setup only.
+
+- **No `INDEX.md` in the folder.** The earlier version had only the full-log index. Ask whether to add the index of decisions in effect. On a yes:
+  - copy [assets/INDEX.md](assets/INDEX.md) to `<adr-dir>/INDEX.md`, and fill its table by hand as step 6 describes, unless the check will regenerate it;
+  - replace the section from step 7 in the agent instructions with the current one, so agents read `INDEX.md`;
+  - if the repo has an `adr.sh`, replace it with the current [assets/adr.sh](assets/adr.sh), keeping its `ADR_DIRS` line, then run steps 9c and 9e.
+- **No `adr.sh` anywhere in the repo.** Run step 3, and if the user wants the check, go to step 9.
+
+Run the check before reporting, if there is one. Records written by hand since the setup may fail it, and 9e covers what to do then.
 
 Also grep `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and the docs for "ADR" or "decision record". A mention alone, with no records on disk, means the practice was intended but never set up: **don't stop**, continue the setup and carry what the mention says into step 2.
 
@@ -79,12 +91,14 @@ Get the timestamp with `date +%Y%m%d%H%M` and copy [assets/first-adr.md](assets/
 
 If step 9f ends with the check running in CI, come back and add one more bullet to its Decision list: "`<check>` enforces these rules in CI on every pull request." Take `<check>` from step 9d. If CI doesn't run it, leave the bullet out. Nothing is committed yet, so this edit is still allowed.
 
-### 6. Write the index README
+### 6. Write the two indexes
 
-Copy [assets/README.md](assets/README.md) to `<adr-dir>/README.md`.
+Copy [assets/README.md](assets/README.md) to `<adr-dir>/README.md` and [assets/INDEX.md](assets/INDEX.md) to `<adr-dir>/INDEX.md`.
 
-- **Without the check:** fill the index table by hand. Add one row per ADR in the folder, oldest first, excluding `README.md` and `template.md`. The date column comes from the file name's timestamp (`YYYY-MM-DD`).
-- **With the check:** leave the table empty. Step 9e generates it.
+- **Without the check:** fill both tables by hand, oldest first, excluding `README.md`, `INDEX.md` and `template.md`. The date column comes from the file name's timestamp (`YYYY-MM-DD`).
+  - `README.md` gets one row per ADR.
+  - `INDEX.md` gets one row per ADR whose status is Accepted, Proposed or Rejected. When one superseded others, its status reads `Accepted; supersedes [<title>](./<file>.md), …`.
+- **With the check:** leave both tables empty. Step 9e generates them.
 
 ### 7. Add the agent-instructions section
 
@@ -126,9 +140,9 @@ Add these to `scripts` in the root `package.json`, with the path from 9a. Don't 
 
 Edit the JSON as text and keep its formatting.
 
-#### 9c. Point the index at the script
+#### 9c. Point the indexes at the script
 
-In `<adr-dir>/README.md`, replace the blockquote under "Regenerate this table…" with:
+In `<adr-dir>/README.md` and `<adr-dir>/INDEX.md`, replace the blockquote under "Regenerate this table…" with:
 
 ```markdown
 > Generated by <index>. Don't edit it by hand: change the records, then run it.
@@ -146,7 +160,7 @@ Append [assets/agent-instructions-check.md](assets/agent-instructions-check.md) 
 
 #### 9e. Run it
 
-Run the index command once to fill the table, then the check. It must pass on everything this skill wrote.
+Run the index command once to fill both tables, then the check. It must pass on everything this skill wrote.
 
 If it fails on files that were there before, don't fix them silently and don't loosen the script. Typical causes are a dead link in `README.md` or `AGENTS.md`, or an "ADR 3" mention left from an earlier attempt. List each violation for the user and say CI will go red on them once 9f wires the check in. Offer to fix them.
 
@@ -198,9 +212,11 @@ List every file created or changed and anything skipped and why. If the check wa
 
 - `date` uses local time. That's fine: the timestamp only orders files and avoids collisions, it is not an audit trail.
 - Do not seed ADRs for decisions you infer from the code ("uses PostgreSQL", "uses React"). Without the real context and alternatives, they are guesses dressed as records. Offer to write them with the user instead.
-- Do not add a status column value that isn't in the ADR file. The index mirrors the files; the files are the source of truth.
-- A superseded ADR keeps its file. Its status line becomes `Superseded by [<new title>](./<new-file>.md)`, and nothing else in it changes.
-- The index is regenerated from the files, not hand-merged. When two branches both add rows, resolve the conflict by regenerating.
+- Do not add a status column value that isn't in the ADR file. The indexes mirror the files; the files are the source of truth. The `; supersedes …` suffix in `INDEX.md` is derived from the other records' `Superseded by` lines.
+- A superseded ADR keeps its file. Its status line becomes `Superseded by [<new title>](./<new-file>.md)`, and nothing else in it changes. It leaves `INDEX.md` and stays in `README.md`.
+- Point agents at `INDEX.md`, never at `README.md`. The full log is for tracing how a decision changed, not for deciding what holds now.
+- The indexes are regenerated from the files, not hand-merged. When two branches both add rows, resolve the conflict by regenerating.
+- A formatter (Prettier) that pads the tables is fine: the check compares cells, not spacing.
 - The check reads every `YYYYMMDDHHMM-<slug>` token in the repo as a citation, and every "ADR" followed by a number as a numbered one. Write examples in docs with placeholders (`YYYYMMDDHHMM-<decision-slug>`), as the assets do, or the check will fail them.
 - On a checkout of the branch head instead of a merge commit, `--base` must be the merge base, not the target branch tip. Otherwise records merged after the branch was cut look deleted. See [references/check.md](references/check.md#picking---base).
 - `adr.sh` must stay portable: bash 3.2 (macOS), POSIX awk (BSD awk on macOS, mawk on Ubuntu), no gawk or GNU-only flags. After changing it, run `node --test adr-setup/tests/adr.test.mjs`, once with `ADR_TEST_BASH=/bin/bash` on macOS and once on Linux. Node is only the test runner.

@@ -20,8 +20,8 @@ Record architecturally significant decisions as Architecture Decision Records in
 - Each ADR follows `template.md`: Status, Context, Decision, Consequences.
 - Statuses: Proposed, Accepted, Rejected, Deprecated, Superseded.
 - ADRs are immutable. Only the status changes; a changed decision gets a new ADR that supersedes the old one.
-- `README.md` in the folder indexes every ADR, and is regenerated from the files.
-- The project's agent instructions tell agents to read the index before architectural changes and to propose an ADR when they make a significant decision.
+- Two indexes, regenerated from the files: `INDEX.md` lists the ADRs that still stand, and `README.md` lists every ADR, superseded and deprecated ones included.
+- The project's agent instructions tell agents to read `INDEX.md` before architectural changes and to propose an ADR when they make a significant decision. A replaced decision stays out of their way, and its file stays in the log.
 
 Write an ADR when future developers will need the "why", or when the decision is architecturally significant, cross-team, or hard to reverse. Skip it for tiny, non-architectural, temporary, or already-documented decisions.
 

@@ -9,7 +9,7 @@ It exists because a decision log that drifts from the code is worse than none. A
 On every pull request, and on every push to the default branch:
 
 - **Every record is well formed.** It has a valid name, a title, the four sections, and a status the index can show.
-- **The index tells the truth.** Each folder's README lists every record, oldest first, with the status the file declares.
+- **The indexes tell the truth.** Each folder's `README.md` lists every record, oldest first, with the status the file declares. Its `INDEX.md` lists only the records that still stand (Accepted, Proposed, Rejected), each with the records it superseded.
 - **Agent guides don't point at nothing.** Every relative link in a file an agent reads as instructions resolves.
 - **Citations name real records.** Anywhere in the repo, a reference to a record names one that exists. A reference to a superseded or deprecated record is flagged at its line.
 - **Merged records stay immutable** (pull requests only). A record on the base branch keeps its text, moves its status only forward, and is never deleted or renamed.
@@ -18,12 +18,13 @@ On every pull request, and on every push to the default branch:
 
 | Check | Reads | Fails when | Warns when |
 |---|---|---|---|
-| Names | every `.md` in each `ADR_DIRS` folder, except `README.md` and `template.md` | a file isn't `YYYYMMDDHHMM-<decision-slug>.md` with a real date and time | |
+| Names | every `.md` in each `ADR_DIRS` folder, except `README.md`, `INDEX.md` and `template.md` | a file isn't `YYYYMMDDHHMM-<decision-slug>.md` with a real date and time | |
 | Records | each record | no `# ` title, the template's `{{…}}` title left in, a missing `## Status`, `## Context`, `## Decision` or `## Consequences`, an empty or unknown status | |
 | Supersession | `Superseded by [title](./file.md)` statuses | the target isn't a record in the same folder, is the record itself, is older, or is Proposed or Rejected | |
 | Index | the `## Index` table in each folder's `README.md` | a row is missing, stale (date, title or status), lists a file that isn't a record, or is out of order. `--fix` rewrites it | |
+| Standing index | the `## Index` table in each folder's `INDEX.md` | the file is missing, a row is missing or stale (including its `; supersedes …` list), lists a deprecated or superseded record or a file that isn't one, or is out of order. `--fix` rewrites it, and creates the file when it is missing | |
 | Folders | every file in the repo | a folder named `adr`, `adrs` or `decisions` holds records but isn't in `ADR_DIRS`; a listed folder is missing or holds no records (so the check can't pass on nothing) | |
-| Links | records, ADR READMEs, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` (at any depth), the root `README.md` and `CONTRIBUTING.md`, `.github/copilot-instructions.md`, `.cursor/rules/`, `.claude/**/*.md` | a relative link (inline or reference-style) doesn't resolve. URLs, anchors, comments and code are skipped | |
+| Links | records, each ADR folder's `README.md` and `INDEX.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` (at any depth), the root `README.md` and `CONTRIBUTING.md`, `.github/copilot-instructions.md`, `.cursor/rules/`, `.claude/**/*.md` | a relative link (inline or reference-style) doesn't resolve. URLs, anchors, comments and code are skipped | |
 | Citations | every text file git tracks or would track, minus dependencies, lockfiles and files over 1 MB | a `YYYYMMDDHHMM-<slug>` token names no record, or something like `ADR-3` or `ADR 0012` cites a record by a number the layout doesn't have | outside the ADR folders, a citation names a superseded record (and the warning names its replacement) or a deprecated one |
 | History (`--base`) | records in `ADR_DIRS` at the base commit | a merged record is deleted or renamed, changes outside its Status section, moves its status backwards or off a final status, or changes which record superseded it | a new record runs over 800 words |
 
@@ -43,8 +44,8 @@ Warnings don't fail the run. In GitHub Actions they print as `::warning` annotat
 |---|---|---|
 | `scripts/adr.sh` | `adr:check` | check |
 | `scripts/adr.sh --base <commit>` | | check, plus history against `<commit>` |
-| `scripts/adr.sh --fix` | `adr:index` | regenerate every index, then check |
-| `scripts/adr.sh new "<title>"` | `adr:new` | copy the template to a timestamped file, set its title, regenerate the index |
+| `scripts/adr.sh --fix` | `adr:index` | regenerate both indexes in every folder, then check |
+| `scripts/adr.sh new "<title>"` | `adr:new` | copy the template to a timestamped file, set its title, regenerate the indexes |
 
 With more than one folder in `ADR_DIRS`, `new` takes `--dir <folder>`.
 

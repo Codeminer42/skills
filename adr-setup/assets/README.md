@@ -22,7 +22,7 @@ An ADR is not a changelog and not a feature spec.
 1. Copy `template.md` to `YYYYMMDDHHMM-<decision-slug>.md` (`date +%Y%m%d%H%M`).
 2. Name the decision, not the topic: `use-postgresql-as-primary-database`, not `database`. If the name needs "and", split it into two ADRs.
 3. Fill in Context, Decision, and Consequences. Start with status Proposed.
-4. Add a row to the index below.
+4. Add a row to the index below, and one to [INDEX.md](./INDEX.md).
 
 ## Statuses
 
@@ -38,7 +38,11 @@ An ADR is not a changelog and not a feature spec.
 
 Once written, an ADR is not edited. Only its status changes. When a decision changes, write a new ADR that explains the new context, and set the old one's status to `Superseded by [title](./file.md)`. Older code may still follow the earlier decision; the log explains why.
 
+When a record is deprecated or superseded, take its row out of [INDEX.md](./INDEX.md). That file lists only the decisions that still stand, and it is the one agents read. This README keeps every record.
+
 ## Index
+
+Every record ever written. For the ones that still stand, read [INDEX.md](./INDEX.md).
 
 Regenerate this table from the files rather than editing it by hand:
 
