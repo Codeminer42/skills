@@ -1,0 +1,99 @@
+{
+  "key": "BRANCH-example",
+  "title": "Add a project from the home page",
+  "branch": "example",
+  "base": "main",
+  "mode": "live",
+  "modeReason": "example app served locally",
+  "apps": {
+    "web": "http://localhost:4599"
+  },
+  "login": {
+    "do": [
+      {
+        "goto": "/"
+      },
+      {
+        "fill": {
+          "label": "Email"
+        },
+        "value": "${email}"
+      },
+      {
+        "fill": {
+          "label": "Password"
+        },
+        "value": "${password}"
+      },
+      {
+        "click": {
+          "role": "button",
+          "name": "Log in"
+        }
+      }
+    ]
+  },
+  "result": {
+    "summary": "A member adds a project and sees it in the list."
+  },
+  "setup": [
+    {
+      "text": "Serve example/app on port 4599."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "A",
+      "name": "Add a project from start to end",
+      "fullFlow": true,
+      "role": "Member",
+      "steps": [
+        {
+          "do": [
+            {
+              "login": "Member"
+            }
+          ],
+          "check": [
+            {
+              "see": {
+                "role": "heading",
+                "name": "Projects"
+              }
+            }
+          ]
+        },
+        {
+          "do": [
+            {
+              "fill": {
+                "label": "New project"
+              },
+              "value": "Apollo"
+            },
+            {
+              "click": {
+                "role": "button",
+                "name": "Add project"
+              }
+            }
+          ],
+          "check": [
+            {
+              "see": {
+                "role": "listitem"
+              }
+            },
+            {
+              "see": "Apollo"
+            }
+          ],
+          "shot": true
+        }
+      ]
+    }
+  ],
+  "tested": {
+    "from": "../.."
+  }
+}
