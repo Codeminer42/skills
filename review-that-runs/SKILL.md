@@ -1,10 +1,10 @@
 ---
 name: review-that-runs
-description: Review a pull request by running it, not just reading it. Detects the project's forge (GitHub, GitLab, Bitbucket, Azure DevOps, Gerrit, plain git) and stack, checks out the change in an isolated worktree, runs the project's own CI gates, drives the app in Chrome for frontend changes, verifies every finding before writing it, and writes the review to a local notes file with one proof line per finding, then removes the worktree and every container it started. Posts nothing to the code host. Use when asked to review a PR, MR, change or branch, locally or before posting.
+description: Review a pull request by running it, not just reading it. Detects the project's forge (GitHub, GitLab, Bitbucket, Azure DevOps, Gerrit, plain git) and stack, checks out the change in an isolated worktree, runs the project's own CI gates, drives the app in a real browser with Playwright for frontend changes, proves each visual finding with a marked screenshot or a short video, verifies every finding before writing it, and writes the review to a local notes file with one proof line per finding, then removes the worktree and every container it started. Posts nothing to the code host. Use when asked to review a PR, MR, change or branch, locally or before posting.
 license: MIT
 metadata:
   author: geeksilva97
-  version: "1.2"
+  version: "2.0"
 ---
 
 # Review that runs
@@ -25,7 +25,7 @@ https://github.com/mcollina/skills). The difference: this one executes.
    into `<state>/<pr|mr|change>-<N>/worktree/` (see Output template), never inside the repo.
 3. **Nothing reaches the code host.** No `gh pr review`, `glab mr note`, `az repos pr` comment etc. The deliverable is the notes file. Posting it is the user's call.
 4. **Detect, don't assume.** Forge, language, package manager and gates come from the repository, never from habit. A guessed `npm test` that fails in a Ruby repo gets blamed on the PR.
-5. **Frontend changes get run in Chrome.** The real app, styled, built from the PR's own
+5. **Frontend changes get run in a real browser.** The real app, styled, built from the PR's own
    worktree. A passing test, a screenshot of unstyled markup and a careful read of the
    diff are not validation: layout and overflow are invisible to all three. If the app
    genuinely cannot run, say so and name the reason.
@@ -35,9 +35,9 @@ https://github.com/mcollina/skills). The difference: this one executes.
    the app carries a `// REVIEW SCRATCH: not part of the PR` comment, and the overview
    names it, so mock behaviour is never read as the PR's.
 8. **Leave nothing running.** The worktree, every container, volume, network, dev server
-   and Chrome page the review started is torn down before the notes path is reported,
+   and browser the review started is torn down before the notes path is reported,
    also when the review is aborted or fails halfway (see Cleaning up). Only the notes
-   file and the profile survive a review.
+   file, its `shots/` and the profile survive a review.
 
 ## Flow
 
@@ -53,7 +53,7 @@ Track progress in a todo list with exactly these steps, in order:
 6. **Scope check**: the spec against the diff. Matches, misses pieces, or does things nobody asked for.
 7. **Find problems**: correctness (edge cases, wrong data, unhandled errors, races) and design (consistency with sibling code, reinventing what already exists, silent breaking changes). Open every changed file at the PR's revision. When a function, route or event changes, find its other callers including the ones the diff does
    not touch.
-8. **Verify**: test each finding before writing it up. Prefer a failing test that reproduces it. Frontend goes through Chrome (below). Discard what does not hold.
+8. **Verify**: test each finding before writing it up. Prefer a failing test that reproduces it. Frontend goes through the browser (below). Discard what does not hold.
 9. **Write**: fill the template.
 10. **Tighten**: cut filler, restated findings and praise adjectives.
 11. **Check anchors**: every anchor must land on a line the PR diff shows.
@@ -129,11 +129,11 @@ ask.
 | Compose stack | `docker compose -p review-<N> down --volumes --remove-orphans` |
 | Standalone containers | `docker rm -f $(docker ps -aq --filter label=review-that-runs=<N>)`, then the same `docker volume ls` / `docker network ls` filter |
 | Dev server, test runner, watcher | For each line in `<state>/<pr\|mr\|change>-<N>/pids`: `kill -TERM -- -<pgid>`, `kill -KILL` after a few seconds if still alive; then `lsof -i :<port>` for every port listed, kill anything left, and delete the file |
-| Chrome pages | `close_page` on every page the review opened; leave the user's tabs alone |
+| Browser | `pkill -f -- "--review-that-runs=<state>/<pr\|mr\|change>-<N>/browser"` for a browser a crashed script left, then `rm -rf` that `browser/` folder: flows, credentials, login sessions, raw captures |
 | Test database or schema | Drop `review_<N>` on the service the review itself started; never on the user's |
 | Installed toolchains, caches, `node_modules` | Live inside the worktree and go with it; nothing is installed globally for a review |
 
-Keep the notes file and `<state>/profile.md`. Then check: `git -C <repo> worktree list`
+Keep the notes file, its `shots/` and `<state>/profile.md`. Then check: `git -C <repo> worktree list`
 shows only the user's worktrees, `docker ps -a --filter label=review-that-runs=<N>` and
 `docker compose -p review-<N> ps` are empty, the `pids` file is gone and every port it
 listed is free. A `pids` file found at the start of a review is a previous run that did
@@ -141,17 +141,32 @@ not get this far: tear it down first. If a
 teardown step fails, the validation run names what was left and the exact command to
 remove it.
 
-## Frontend validation with Chrome DevTools MCP
+## Frontend validation in the browser
 
-Server-rendered templates (ERB, Jinja, Blade, HEEx...) count as frontend.
+Server-rendered templates (ERB, Jinja, Blade, HEEx...) count as frontend. Two scripts drive
+the app with Playwright from flow files you write: `scripts/probe.mjs` to explore and
+measure, `scripts/record.mjs` to film a reproduction. Read
+[references/browser.md](references/browser.md) before the first one: flow format,
+outcomes, gotchas.
 
-- `new_page` on the served app, log in, navigate to the changed flow.
-- `take_snapshot` to find elements; screenshots are evidence, not discovery.
-- Measure layout with `evaluate_script` over the real DOM: `innerWidth`, the container's
-  `clientWidth`, the table's `scrollWidth`. State the viewport you measured at, and
-  `resize_page` when the finding is about a narrower screen.
-- Try the change as each affected role, including one that should not see it.
-- `list_console_messages` at the end. New errors are findings.
+- Probe the changed screen first. The accessibility tree it prints names the controls;
+  screenshots are evidence, not discovery.
+- Measure layout with `eval` over the real DOM: `innerWidth`, the container's
+  `clientWidth`, the content's `scrollWidth`. State the viewport you measured at, and set a
+  narrower `viewport` when the finding is about a narrower screen.
+- Try the change as each affected role, including one that should not see it. A `notSee`
+  counts only when the same flow sees that target elsewhere.
+- Every run lists console errors, failed requests and HTTP 400+ by step. New ones are findings.
+
+**Prove each visual finding with a picture.** Could a reader who never saw the steps tell
+from one image that something is wrong? Then it gets a screenshot with a `mark`: a red box
+and a few words on the element. If the bug only exists relative to an earlier moment (a
+click that does nothing, a filter that resets, a flicker), it gets a recording. A
+screenshot label that describes an earlier step is the tell.
+
+**A take that misses is not proof.** The recording's checks say what a user should see, so
+a real bug fails one and `record.mjs` keeps the clip. A take where every check passes is
+deleted. After three misses, cite no recording and say so on the proof line.
 
 ## Severity
 
@@ -191,6 +206,8 @@ behind and the command that removes it.>
 block: a suggestion, a diff, or input -> expected vs got.>
 
 *Verified: <how you confirmed it>*
+*Screenshot: shots/<what-it-shows>.png*
+*Recording: shots/<what-it-shows>.mp4*
 
 ---
 
@@ -200,6 +217,10 @@ block: a suggestion, a diff, or input -> expected vs got.>
 
 *Inferred: <what you read, and why you could not test it>*
 ```
+
+The `*Screenshot:*` and `*Recording:*` lines go only on visual findings, after the proof
+line, with paths relative to the notes file. The person posting attaches those files by
+hand. Keep the end-state screenshot next to every clip.
 
 Line numbers are head-branch numbers on lines the diff shows. `side=RIGHT` is GitHub's
 term; on other forges it is the new-file line. Use the forge's suggestion syntax (` ```suggestion ` on GitHub, ` ```suggestion:-0+0 ` on GitLab, a plain ` ```diff `
