@@ -1,18 +1,19 @@
 ---
 name: adr-setup
-description: Set up Architecture Decision Records (ADRs) in a repository. Creates the ADR folder, the template, two indexes (a README listing every record, and an INDEX.md listing only the decisions still in effect, which agents read), a first ADR recording the adoption, and adds a section to AGENTS.md or CLAUDE.md so agents check existing decisions and record new ones while they work. Offers a check (a bash script, also wired into package.json scripts in Node projects) and writes the job for the project's own CI, so CI fails on malformed records, a stale index, dead links in agent instructions, citations of records that don't exist, and edits to merged records. Does nothing if the repo already uses ADRs, except offer the check to a repo this skill set up. Use when asked to set up ADRs, start using architecture decision records, add a decision log, bootstrap docs/adr, or add an ADR check or lint to CI.
+description: Set up Architecture Decision Records (ADRs) in a repository. Creates the ADR folder, the template, two indexes (a README listing every record, and an INDEX.md listing only the decisions still in effect, which agents read), a first ADR recording the adoption, and adds a section to AGENTS.md or CLAUDE.md so agents check existing decisions and record new ones while they work. Offers a check (a bash script, also wired into package.json scripts in Node projects) and writes the job for the project's own CI, so CI fails on malformed records, a stale index, dead links in agent instructions, citations of records that don't exist, and edits to merged records. Offers an adr-review project skill that checks a record's content before its pull request. Does nothing if the repo already uses ADRs, except offer the check and the review skill to a repo this skill set up. Use when asked to set up ADRs, start using architecture decision records, add a decision log, bootstrap docs/adr, or add an ADR check or review.
 license: MIT
 metadata:
   author: talyssonoc
-  version: "1.2"
+  version: "1.3"
 ---
 
 # ADR setup
 
-Bootstraps a decision log in the current repository. This skill sets the structure up once. After that, two things keep ADRs written and true:
+Bootstraps a decision log in the current repository. This skill sets the structure up once. After that, three things keep ADRs written and true:
 
 - the agent-instructions section it installs;
-- the check it offers to add to CI.
+- the check it offers to add to CI, for a record's form;
+- the review skill it offers, for a record's content.
 
 An agent starts every session without memory of past discussions. If a decision isn't written down, the agent doesn't know it exists and may "improve" the code by undoing it. The setup below makes accepted decisions part of the context every session reads.
 
@@ -47,13 +48,14 @@ Look for any form of ADRs before creating anything (skip `node_modules`, `vendor
 
 **If anything turns up, stop here. This skill is a no-op on such a repo.** Tell the user the project already uses ADRs, and say where (folder, tool, naming scheme), then finish without creating or changing any file. Don't recommend migrating, renaming, adopting this skill's conventions, or dropping their tooling: the team's existing practice wins.
 
-**Two exceptions, both this skill's own layout.** The folder holds a `template.md`, a `README.md` with an `## Index` table, and records named `YYYYMMDDHHMM-<slug>.md`. An earlier version of this skill set the repo up. Don't redo the setup, and take that folder as `<adr-dir>`. Its records are already immutable, so leave the first ADR as it is: the bullets steps 5 and 6 describe are for a fresh setup only.
+**Three exceptions, all this skill's own layout.** The folder holds a `template.md`, a `README.md` with an `## Index` table, and records named `YYYYMMDDHHMM-<slug>.md`. An earlier version of this skill set the repo up. Don't redo the setup, and take that folder as `<adr-dir>`. Its records are already immutable, so leave the first ADR as it is: the bullets steps 5 and 6 describe are for a fresh setup only.
 
 - **No `INDEX.md` in the folder.** The earlier version had only the full-log index. Ask whether to add the index of decisions in effect. On a yes:
   - copy [assets/INDEX.md](assets/INDEX.md) to `<adr-dir>/INDEX.md`, and fill its table by hand as step 6 describes, unless the check will regenerate it;
   - replace the section from step 7 in the agent instructions with the current one, so agents read `INDEX.md`;
   - if the repo has an `adr.sh`, replace it with the current [assets/adr.sh](assets/adr.sh), keeping its `ADR_DIRS` line, then run steps 9c and 9e.
 - **No `adr.sh` anywhere in the repo.** Run step 3, and if the user wants the check, go to step 9.
+- **No `adr-review` skill in the repo.** Ask about it as step 3 does, and on a yes, install it as the end of step 7 describes.
 
 Run the check before reporting, if there is one. Records written by hand since the setup may fail it, and 9e covers what to do then.
 
@@ -63,7 +65,7 @@ Also grep `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` and the docs for "ADR" or 
 
 If a mention found in step 1 names a folder for ADRs, use it. Otherwise default to `docs/adr/`. Use `doc/adr/` only if the repo already has a `doc/` folder and no `docs/`. Below, `<adr-dir>` means the chosen path relative to the repo root.
 
-### 3. Ask whether to add the CI check
+### 3. Ask about the CI check and the review skill
 
 Ask with the agent's structured question tool (`AskUserQuestion` in Claude Code). Without one, ask in chat and wait for the answer. Don't assume a yes.
 
@@ -80,6 +82,11 @@ Offer two options, the first marked recommended:
 - **Skip it.**
 
 Say in one line what the check does: it fails CI on malformed records, a stale index, dead links in agent instructions, citations of records that don't exist, and edits to merged records.
+
+In the same call, ask whether to add the review skill, again with the first option marked recommended:
+
+- **Add the review skill (Recommended).** `adr-review`, a project skill agents run before a pull request that adds a record. Separate subagent passes check the record against the code that implements it, the ADR rules, the sources it cites, a first-time reader and its title.
+- **Skip it.**
 
 ### 4. Write the template
 
@@ -115,6 +122,12 @@ Pick the target file:
 Append the contents of [assets/agent-instructions.md](assets/agent-instructions.md), replacing every `<adr-dir>`. If the file already mentions ADRs (step 1), leave that text as is and append the section anyway.
 
 Also check for other agent instruction files the project keeps (`.github/copilot-instructions.md`, `.cursor/rules/`, `GEMINI.md`). Mention them in the report; don't edit them unasked.
+
+If the user wants the review skill, copy [assets/adr-review.md](assets/adr-review.md) to `.claude/skills/adr-review/SKILL.md`, replacing every `<adr-dir>`. That's where Claude Code reads project skills. If the repo already keeps project skills for another agent, use that agent's folder; if you can't tell, ask. Then end the write-an-ADR list of the section you appended with this item, turning the period of the item before it into a semicolon:
+
+```markdown
+  - review it with the `adr-review` skill before opening its pull request.
+```
 
 ### 8. Without the check, report
 
@@ -206,7 +219,7 @@ Offer:
 
 ### 10. Report
 
-List every file created or changed and anything skipped and why. If the check was installed, give the commands to run it locally, where it runs in CI, and what CI now enforces. [references/check.md](references/check.md) has the full list, if the user asks. Do not commit.
+List every file created or changed and anything skipped and why. If the check was installed, give the commands to run it locally, where it runs in CI, and what CI now enforces. [references/check.md](references/check.md) has the full list, if the user asks. If the review skill was installed, say how to run it (`/adr-review` in Claude Code). Do not commit.
 
 ## Gotchas
 
