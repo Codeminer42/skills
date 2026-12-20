@@ -11,3 +11,4 @@
   - proposed → accepted or rejected
   - accepted → deprecated or superseded
   - deprecated → superseded
+- An accepted record whose Decision names a repository path that no longer exists warns. Fix it with a new record that revises the old one, not by editing the old one.

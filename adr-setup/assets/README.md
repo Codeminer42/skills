@@ -4,16 +4,23 @@ This folder is the project's decision log. Each file records one architectural d
 
 ## When to write one
 
-Write an ADR when:
+Write an ADR when a change settles a choice someone could undo without knowing why. Any one of these is enough:
 
-- future developers will need to understand the "why" behind what's being done;
-- the decision is architecturally significant, cross-team, or hard to reverse.
+- a real alternative was weighed and rejected;
+- the code will look odd or wrong to the next reader without the reason;
+- it sets a rule that future code has to follow;
+- it changes a contract other code relies on: an API, a payload, a schema, an event, a shared library's interface.
 
-Skip it when:
+The ADR goes in the same pull request as the code that carries out the decision.
 
-- the decision isn't architectural, or is tiny (minimal-risk, self-contained, single-developer);
-- it's already fully covered by an existing standard, policy, or document;
-- it's temporary: a workaround, a proof of concept, or an experiment.
+Not an ADR, and where it goes instead:
+
+| What it is | Where it goes |
+| --- | --- |
+| What a change did, or the reason for a fix with no trade-off | The commit message and the pull request description |
+| A plan, or work not yet done | The issue tracker |
+| How to run, build or use something | `README.md` or the agent instructions |
+| A configuration value no one weighed against another | Nowhere |
 
 An ADR is not a changelog and not a feature spec.
 
@@ -21,7 +28,7 @@ An ADR is not a changelog and not a feature spec.
 
 1. Copy `template.md` to `YYYYMMDDHHMM-<decision-slug>.md` (`date +%Y%m%d%H%M`).
 2. Name the decision, not the topic: `use-postgresql-as-primary-database`, not `database`. If the name needs "and", split it into two ADRs.
-3. Fill in Context, Decision, and Consequences. Start with `status: proposed`.
+3. Fill in Context, Decision, and Consequences. Start with `status: proposed`. Open the Decision with "We will …", and fill both halves of Consequences: a decision with no Negative hasn't been looked at hard enough.
 4. If it changes an earlier decision, record the relation on the earlier one (see below).
 5. Regenerate the index below and [INDEX.md](./INDEX.md).
 

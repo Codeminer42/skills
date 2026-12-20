@@ -14,6 +14,8 @@ The immutability rule said only the status changes. So there was no room on the 
 
 ## Decision
 
+We will keep each record's status, and the later records that changed it, in its frontmatter:
+
 - Each record opens with frontmatter: its status, and the later records that changed it, under `superseded_by`, `partially_superseded_by`, `revised_by` or `extended_by`.
 - Each relation also gets a note under the earlier record's title, naming the later record, its date and why.
 - Once merged, a record changes only in its frontmatter and those notes. Relations and notes only grow, and the status only moves forward.
@@ -22,6 +24,12 @@ The immutability rule said only the status changes. So there was no room on the 
 
 ## Consequences
 
+**Positive**
+
 - A record that is extended or revised stays in the index of decisions in effect, and says what changed it.
+- The indexes can't fall behind the records: they are generated from them.
+
+**Negative**
+
 - Writing a later decision now takes one more step: the relation and the note on the earlier record.
 - Picking the relation is a judgment call. The folder's README says how to choose.

@@ -4,7 +4,7 @@ description: Set up Architecture Decision Records (ADRs) in a repository. Create
 license: MIT
 metadata:
   author: talyssonoc
-  version: "2.0"
+  version: "2.1"
 ---
 
 # ADR setup
@@ -61,6 +61,7 @@ Look for any form of ADRs before creating anything (skip `node_modules`, `vendor
 
 - **Records with a `## Status` section, not frontmatter.** An earlier version kept the status there. Ask whether to upgrade: status and relations move to frontmatter, and extending or revising a record becomes possible. On a yes, follow [Upgrading an earlier setup](#upgrading-an-earlier-setup).
 - **No `INDEX.md` in the folder.** Also from an earlier version. The upgrade adds it.
+- **A `template.md` with no Positive and Negative under Consequences.** Also from an earlier version. Offer to bring the guidance up to date: copy [assets/template.md](assets/template.md) over it, replace the README's "When to write one" section with the asset's, and replace the ADR section of the agent instructions with [assets/agent-instructions.md](assets/agent-instructions.md). None of these is a record, so no new ADR is needed and the history check allows it. Records already merged keep their shape.
 - **No `adr.sh` anywhere in the repo.** Run step 3, and if the user wants the check, go to step 9.
 
 Run the check before reporting, if there is one. Records written by hand since the setup may fail it, and 9e covers what to do then.
@@ -121,7 +122,7 @@ Pick the target file:
 | both, no import between them | ask the user which one (or both) |
 | neither | ask the user which file to create; don't pick one |
 
-Append the contents of [assets/agent-instructions.md](assets/agent-instructions.md), replacing every `<adr-dir>`. If the file already mentions ADRs (step 1), leave that text as is and append the section anyway.
+Append the contents of [assets/agent-instructions.md](assets/agent-instructions.md), replacing every `<adr-dir>`. If the file already mentions ADRs (step 1), leave that text as is and append the section anyway. Keep its "when to write one" test and the list of what goes elsewhere: they are what stop agents from writing an ADR for every change, or for none.
 
 Also check for other agent instruction files the project keeps (`.github/copilot-instructions.md`, `.cursor/rules/`, `GEMINI.md`). Mention them in the report; don't edit them unasked.
 
@@ -229,7 +230,7 @@ An earlier version of this skill kept each record's status in a `## Status` sect
 1. Copy [assets/adr.sh](assets/adr.sh) over the repo's `adr.sh`, keeping its `ADR_DIRS` line. With no `adr.sh` in the repo, copy it to `scripts/adr.sh` for now, and ask at the end whether to keep it (step 3).
 2. Run `<script> --migrate`. It moves each `## Status` section into frontmatter, adds a `> Superseded by …` note under the title of each superseded record, writes both indexes, and names any record whose status it can't read. Convert those by hand.
 3. Copy [assets/template.md](assets/template.md) over `<adr-dir>/template.md`.
-4. In `<adr-dir>/README.md`, replace the "How to add one", "Statuses" and "ADRs are immutable" sections with the asset's, and add its "When a later decision changes an earlier one" section. Keep the team's own edits elsewhere. Then run 9c.
+4. In `<adr-dir>/README.md`, replace the "When to write one", "How to add one", "Statuses" and "ADRs are immutable" sections with the asset's, and add its "When a later decision changes an earlier one" section. Keep the team's own edits elsewhere. Then run 9c.
 5. Write [assets/upgrade-adr.md](assets/upgrade-adr.md) as `<adr-dir>/<timestamp>-keep-each-adrs-status-and-relations-in-its-frontmatter.md`. On the first ADR, add `revised_by: [<that file name without .md>]` to its frontmatter and the note `> Revised by [Keep each ADR's status and relations in its frontmatter](./<that file>) on <YYYY-MM-DD>: the status and the relations now live in the frontmatter, which is all a merged record may change.` under its title.
 6. Replace the section from step 7 in the agent instructions, and the one from 9d, with the current assets.
 7. Run `<script> --fix`, then the check, then `<script> --base <default-branch>`. The history check reads a record from an earlier setup as it was, so the conversion passes it.
@@ -242,6 +243,7 @@ An earlier version of this skill kept each record's status in a `## Status` sect
 - A superseded ADR keeps its file. Its frontmatter gets `status: superseded` and `superseded_by`, it gets a note under its title, and nothing else in it changes. It leaves `INDEX.md` and stays in `README.md`.
 - A relation names a record that is accepted or later. While the new record is still `proposed`, the check refuses the relation on the earlier one: add it when the new record is accepted.
 - With several folders in `ADR_DIRS`, only the first holds `INDEX.md`. The other folders' READMEs link to it with a relative path (`../../../../docs/adr/INDEX.md`), not `./INDEX.md`, or the link check fails.
+- When a second folder goes into `ADR_DIRS` (an app, service or package with its own decisions), append [assets/agent-instructions-folders.md](assets/agent-instructions-folders.md) to the ADR section of the agent instructions. Replace `<unit>` and `<units>` with what the repo calls the things that own a folder, and `<adr-dir>` with the first folder. Without it, agents guess which folder a decision belongs in.
 - Point agents at `INDEX.md`, never at `README.md`. The full log is for tracing how a decision changed, not for deciding what holds now.
 - The indexes are regenerated from the files, not hand-merged. When two branches both add rows, resolve the conflict by regenerating.
 - A formatter (Prettier) that pads the tables is fine: the check compares cells, not spacing.
