@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import {
   assumedAbsent,
   checkChanges,
   compareRuns,
+  credentialFields,
+  emptyLogins,
+  isLocalAddress,
+  loginFields,
+  originOf,
+  remoteApps,
   readTested,
   rememberFirstChecks,
   sameCode,
@@ -234,5 +241,90 @@ test('the recorded tree is the files on disk, whatever the real index has cached
     assert.equal(readTested(repo).tree, onDisk)
   } finally {
     rmSync(repo, { recursive: true, force: true })
+  }
+})
+
+const SCRIPTS = dirname(fileURLToPath(import.meta.url))
+const node = (script, args, cwd) => spawnSync(process.execPath, [join(SCRIPTS, script), ...args], { cwd, encoding: 'utf8' })
+
+test('an address on this machine is local; any other host is not', () => {
+  for (const address of ['http://localhost:3000', 'https://localhost', 'http://127.0.0.1:8080/x', 'http://127.1.2.3', 'http://[::1]:3000', 'http://app.localhost:3000', 'http://0.0.0.0:4000']) {
+    assert.equal(isLocalAddress(address), true, address)
+  }
+  for (const address of ['https://example.com', 'http://localhost.example.com', 'http://192.168.0.10:3000', 'file:///etc/passwd', 'javascript:alert(1)', 'not a url']) {
+    assert.equal(isLocalAddress(address), false, address)
+  }
+})
+
+test('a published app on another host is remote unless the replayer names its address', () => {
+  const apps = { web: 'https://qa.example.com', admin: 'http://localhost:3100' }
+  assert.deepEqual(remoteApps(apps), [{ name: 'web', url: 'https://qa.example.com' }])
+  assert.deepEqual(remoteApps(apps, { web: 'http://localhost:3000' }), [])
+})
+
+test('the origin of an address, and none for one that has none', () => {
+  assert.equal(originOf('http://localhost:3000/login?x=1'), 'http://localhost:3000')
+  assert.equal(originOf('about:blank'), null)
+  assert.equal(originOf('nope'), null)
+})
+
+test('the credential fields a value types, and the ones a login uses', () => {
+  assert.deepEqual(credentialFields('${email}'), ['email'])
+  assert.deepEqual(credentialFields('Apollo'), [])
+  assert.deepEqual(loginFields({ do: [{ goto: '/' }, { fill: { label: 'Code' }, value: '${otp}' }, { fill: { label: 'Password' }, value: '${password}' }] }), ['otp', 'password'])
+  assert.deepEqual(loginFields(undefined), ['email', 'password'])
+})
+
+test('a login field that is missing or empty is reported by role and field', () => {
+  const credentials = { Owner: { email: 'o@example.com', password: '' }, Member: { email: 'm@example.com', password: 'secret' } }
+  assert.deepEqual(emptyLogins(credentials, ['Owner', 'Member', 'Admin'], ['email', 'password']), ['Owner.password', 'Admin.email', 'Admin.password'])
+})
+
+test('qa-logins writes empty fields readable only by the user, and never prints a value', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'user-qa-logins-'))
+  try {
+    const first = node('qa-logins.mjs', [join(dir, 'e'), 'Owner=owner@example.com', 'Member'], dir)
+    assert.equal(first.status, 1)
+    const path = join(dir, 'e', '.credentials.json')
+    assert.equal(statSync(path).mode & 0o777, 0o600)
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { Owner: { email: 'owner@example.com', password: '' }, Member: { email: '', password: '' } })
+    assert.match(first.stdout, /fill in Owner\.password, Member\.email, Member\.password/)
+
+    writeFileSync(path, JSON.stringify({ Owner: { email: 'owner@example.com', password: 'hunter22' }, Member: { email: 'm@example.com', password: 'swordfish' } }))
+    const second = node('qa-logins.mjs', [join(dir, 'e'), 'Owner', 'Member'], dir)
+    assert.equal(second.status, 0)
+    assert.equal(/hunter22|swordfish/.test(second.stdout + second.stderr), false)
+    assert.equal(JSON.parse(readFileSync(path, 'utf8')).Owner.password, 'hunter22')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a replay refuses a scenario file whose app is not on this machine, before asking for logins', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'user-qa-replay-'))
+  try {
+    const file = join(dir, 'scenarios.json')
+    const published = {
+      key: 'PR-1',
+      apps: { web: 'https://collect.example.com' },
+      login: { do: [{ goto: '/' }, { fill: { label: 'Password' }, value: '${password}' }] },
+      tested: { commit: 'abc123' },
+      recorded: [],
+      scenarios: [{ id: 'A', steps: [{ do: [{ login: 'Owner' }] }] }],
+    }
+    writeFileSync(file, JSON.stringify(published))
+    const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' })
+    git('init', '-q')
+    git('-c', 'user.email=qa@example.com', '-c', 'user.name=QA', 'commit', '-q', '--allow-empty', '-m', 'first')
+    const refused = node('qa-replay.mjs', [file, '--served-from', dir, '--out', join(dir, 'out')], dir)
+    assert.equal(refused.status, 1)
+    assert.match(refused.stderr, /points web at https:\/\/collect\.example\.com, which is not on this machine/)
+    assert.equal(existsSync(join(dir, 'out', '.credentials.json')), false)
+
+    const named = node('qa-replay.mjs', [file, '--served-from', dir, '--out', join(dir, 'out'), '--apps', 'web=http://localhost:3000', '--other-code'], dir)
+    assert.doesNotMatch(named.stderr, /not on this machine/)
+    assert.match(named.stderr, /fill in your own logins for Owner\.password/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

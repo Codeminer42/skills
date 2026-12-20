@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { compareRuns, readTested, sameCode, shortCommit } from './evidence.mjs'
+import { compareRuns, emptyLogins, loginFields, readTested, remoteApps, sameCode, shortCommit } from './evidence.mjs'
 import { fail as failWith } from './lib.mjs'
 
 const RUNNER = join(dirname(fileURLToPath(import.meta.url)), 'qa-run.mjs')
@@ -35,10 +35,16 @@ if (!servedFrom) fail(`say which checkout the apps serve, with --served-from <ch
 if (!existsSync(servedFrom)) fail(`no checkout at ${servedFrom}`)
 
 const apps = { ...published.apps }
+const chosen = {}
 for (const pair of (valueOf('--apps') ?? '').split(',').filter(Boolean)) {
   const [name, ...url] = pair.split('=')
   if (!(name in apps) || !url.length) fail(`--apps takes ${Object.keys(apps).map((app) => `${app}=<URL>`).join(',')}, got "${pair}"`)
-  apps[name] = url.join('=')
+  chosen[name] = url.join('=')
+}
+Object.assign(apps, chosen)
+const remote = remoteApps(published.apps, chosen)
+if (remote.length) {
+  fail(`the scenario file points ${remote.map(({ name, url }) => `${name} at ${url}`).join(', ')}, which is not on this machine. Your own logins are typed into these apps, so a replay plays only on this machine or on addresses you name yourself. Bring the apps up from the checkout and pass --apps ${remote.map(({ name }) => `${name}=<URL>`).join(',')}, taking the URLs from your .claude/user-qa.json, never from the file.`)
 }
 
 const here = readTested(servedFrom)
@@ -52,8 +58,11 @@ const outDir = resolve(valueOf('--out') ?? join('qa-runs', `qa-replay-${publishe
 mkdirSync(outDir, { recursive: true })
 const roles = [...new Set(published.scenarios.flatMap((scenario) => scenario.steps.flatMap((step) => (step.do ?? []).filter((op) => 'login' in op).map((op) => op.login))))]
 const credentialsPath = join(outDir, '.credentials.json')
-if (roles.length && !existsSync(credentialsPath)) {
-  fail(`write your own logins to ${credentialsPath} first, one per role:\n${JSON.stringify(Object.fromEntries(roles.map((role) => [role, { email: '…', password: '…' }])), null, 2)}`)
+const fields = loginFields(published.login)
+const credentials = existsSync(credentialsPath) ? JSON.parse(readFileSync(credentialsPath, 'utf8')) : {}
+const empty = emptyLogins(credentials, roles, fields)
+if (empty.length) {
+  fail(`fill in your own logins for ${empty.join(', ')} first. Run node ${join(dirname(RUNNER), 'qa-logins.mjs')} ${outDir} ${roles.join(' ')}, then open ${credentialsPath} in your editor. Don't paste a password in the chat.`)
 }
 
 const { recorded, ...scenarios } = published

@@ -124,6 +124,43 @@ export const secretsIn = (text, credentials) =>
       .filter(([field, value]) => field !== 'email' && typeof value === 'string' && value.length >= 4 && (text.includes(value) || text.includes(JSON.stringify(value).slice(1, -1))))
       .map(([field]) => `${role}.${field}`))
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0'])
+
+export const isLocalAddress = (address) => {
+  let url
+  try {
+    url = new URL(address)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  return LOCAL_HOSTS.has(url.hostname) || url.hostname.endsWith('.localhost') || /^127\.\d+\.\d+\.\d+$/.test(url.hostname)
+}
+
+export const remoteApps = (apps, chosen = {}) =>
+  Object.entries(apps ?? {})
+    .filter(([name, url]) => !(name in chosen) && !isLocalAddress(url))
+    .map(([name, url]) => ({ name, url }))
+
+export const originOf = (address) => {
+  try {
+    const { origin } = new URL(address)
+    return origin === 'null' ? null : origin
+  } catch {
+    return null
+  }
+}
+
+export const credentialFields = (value) => [...String(value ?? '').matchAll(/\$\{(\w+)\}/g)].map((match) => match[1])
+
+export const loginFields = (login) => {
+  const fields = [...new Set((login?.do ?? []).flatMap((op) => credentialFields(op.value)))]
+  return fields.length ? fields : ['email', 'password']
+}
+
+export const emptyLogins = (credentials, roles, fields) =>
+  roles.flatMap((role) => fields.filter((field) => typeof credentials?.[role]?.[field] !== 'string' || credentials[role][field] === '').map((field) => `${role}.${field}`))
+
 export const publishedTested = (tested) => {
   if (!tested?.commit) return undefined
   const { from, ...shareable } = tested

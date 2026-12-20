@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { checkChanges, readTested, rememberFirstChecks, uncontrolledNegatives } from './evidence.mjs'
-import { PLAYWRIGHT_VERSION, QA_BROWSER_SWITCH, fail, qaBrowserName, readQa, requireBrowser } from './lib.mjs'
+import { checkChanges, credentialFields, originOf, readTested, rememberFirstChecks, uncontrolledNegatives } from './evidence.mjs'
+import { PLAYWRIGHT_VERSION, QA_BROWSER_SWITCH, fail, qaBrowserName, readConfig, readQa, requireBrowser } from './lib.mjs'
 
 const CURSOR_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'video-cursor.js')
 const HIDE_CURSOR = '#qa-cursor, .qa-ring { display: none !important }'
@@ -41,6 +41,7 @@ const workers = workersFlag ?? (data.mode === 'mock' ? 4 : 1)
 const videoJobs = []
 const credentialsPath = join(evidenceDir, '.credentials.json')
 const credentials = existsSync(credentialsPath) ? JSON.parse(readFileSync(credentialsPath, 'utf8')) : {}
+const trustedOrigins = new Set([...Object.values(data.apps), ...(readConfig().loginOrigins ?? [])].map(originOf).filter(Boolean))
 const traceDir = join(evidenceDir, 'traces')
 const firstChecksPath = join(evidenceDir, '.first-checks.json')
 
@@ -83,10 +84,24 @@ const waitForLoginSlot = async (role) => {
   }
 }
 
+const refuse = (message) => Object.assign(new Error(message), { blocked: true })
+
 const fillIn = (value, vars) => String(value).replace(/\$\{(\w+)\}/g, (_, name) => {
-  if (vars[name] === undefined) throw new Error(`no "${name}" for this role in .credentials.json`)
+  if (vars[name] === undefined) throw refuse(`no "${name}" for this role in .credentials.json`)
+  if (vars[name] === '') throw refuse(`"${name}" is empty for this role in .credentials.json: fill it in with an editor`)
   return vars[name]
 })
+
+const leavesTheApps = (origin) =>
+  `${origin} is not one of the apps in qa.json. If it is the project's login provider, add it to "loginOrigins" in .claude/user-qa.json`
+
+const guardCredential = async (page, locator, fields) => {
+  const origin = originOf(page.url())
+  if (!trustedOrigins.has(origin)) throw refuse(`refused to type ${fields.map((field) => `\${${field}}`).join(', ')}: ${leavesTheApps(origin)}`)
+  if (!fields.includes('password')) return
+  const isPasswordField = await locator.evaluate((element) => element instanceof HTMLInputElement && element.type === 'password', null, { timeout: STEP_TIMEOUT })
+  if (!isPasswordField) throw refuse('refused to type ${password} into a field that is not a password field')
+}
 
 const locate = (page, target) => {
   const t = typeof target === 'string' ? { text: target } : target
@@ -109,7 +124,11 @@ const glideTo = async (page, locator) => {
 }
 
 const runOp = async (page, base, op, vars) => {
-  if ('goto' in op) return page.goto(new URL(op.goto, base).href)
+  if ('goto' in op) {
+    const href = new URL(op.goto, base).href
+    if (!trustedOrigins.has(originOf(href))) throw refuse(`refused to open ${href}: ${leavesTheApps(originOf(href))}`)
+    return page.goto(href)
+  }
   if ('click' in op) {
     const locator = locate(page, op.click)
     await glideTo(page, locator)
@@ -122,6 +141,8 @@ const runOp = async (page, base, op, vars) => {
   }
   if ('fill' in op) {
     const locator = locate(page, op.fill)
+    const fields = credentialFields(op.value)
+    if (fields.length) await guardCredential(page, locator, fields)
     await glideTo(page, locator)
     await locator.click({ timeout: STEP_TIMEOUT })
     await locator.clear({ timeout: STEP_TIMEOUT })
