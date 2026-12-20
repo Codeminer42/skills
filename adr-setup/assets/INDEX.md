@@ -4,5 +4,5 @@
 
 The decisions that still stand, oldest first: accepted and proposed ones, and rejected ones so nobody proposes them again. A deprecated or superseded record is left out; the record that superseded it names it. [README.md](./README.md) lists every record.
 
-| Date | Decision | Status |
+| ID | Decision | Status |
 | --- | --- | --- |

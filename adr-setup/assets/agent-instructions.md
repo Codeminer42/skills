@@ -22,7 +22,7 @@ Architectural decisions are recorded in `<adr-dir>/`. `<adr-dir>/INDEX.md` lists
   - describe the real context and the alternatives weighed, not generic pros and cons;
   - open the Decision with "We will …", and under Consequences list what gets worse as well as what gets better.
 - Never edit a merged ADR's body. When a new decision changes an earlier one, make two additions to the earlier record, and nothing else:
-  - the relation in its frontmatter, naming the new record by its file name without `.md`;
+  - the relation in its frontmatter, naming the new record by its ID, such as `extended_by: [ADR-YYYYMMDDHHMM]`;
   - a note under its title, such as `> Extended by [<title>](./<file>.md) on YYYY-MM-DD: what it adds.`
 - Pick the relation by asking whether the earlier record would still be right if read alone:
   - yes, all of it: `extended_by`, the new record only adds to it;

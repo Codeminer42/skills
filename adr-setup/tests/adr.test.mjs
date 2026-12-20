@@ -202,7 +202,7 @@ describe('adr.sh', () => {
       assert.deepEqual(result.warnings, []);
       assert.match(
         result.stdout,
-        /^adr: 1 records in 1 folder\(s\), 7 links, 2 citations$/m,
+        /^adr: 1 records in 1 folder\(s\), 7 links, 4 citations$/m,
       );
     });
 
@@ -370,6 +370,40 @@ describe('adr.sh', () => {
       );
     });
 
+    it('fails two records that share a timestamp, since it is their ID', () => {
+      const root = repository({
+        'docs/adr/202610161300-use-postgres.md': record('Use Postgres'),
+        'docs/adr/202610161300-use-redis.md': record('Use Redis'),
+      });
+      fails(
+        run(root),
+        'docs/adr/202610161300-use-redis.md: its ID ADR-202610161300 is already taken by docs/adr/202610161300-use-postgres.md; give one of them another timestamp',
+      );
+    });
+
+    it('accepts a relation that names a record by its ID', () => {
+      const root = repository({
+        'docs/adr/202610161300-use-mysql.md': record('Use MySQL', {
+          status: 'superseded',
+          relations: { superseded_by: ['ADR-202610161400'] },
+          notes: [note('Superseded', 'Use Postgres', '202610161400-use-postgres')],
+        }),
+        'docs/adr/202610161400-use-postgres.md': record('Use Postgres', {
+          relations: { extended_by: ['ADR-202610161500'] },
+          notes: [note('Extended', 'Use pgvector', '202610161500-use-pgvector')],
+        }),
+        'docs/adr/202610161500-use-pgvector.md': record('Use pgvector'),
+        'docs/adr/202610161600-use-redis.md': record('Use Redis', {
+          relations: { revised_by: ['ADR-202610169999'] },
+        }),
+      });
+      fails(run(root), 'docs/adr/202610161600-use-redis.md: revised_by names ADR-202610169999, which is not a record');
+      assert.match(
+        read(root, 'docs/adr/INDEX.md'),
+        /^\| ADR-202610161400 \| \[Use Postgres\]\(\.\/202610161400-use-postgres\.md\) \| Accepted; extended by \[Use pgvector\]\(\.\/202610161500-use-pgvector\.md\); supersedes \[Use MySQL\]\(\.\/202610161300-use-mysql\.md\) \|$/m,
+      );
+    });
+
     it('fails two records with the same name in different folders', () => {
       const root = repository(
         {
@@ -439,11 +473,11 @@ describe('adr.sh', () => {
       });
       const readme = read(root, 'docs/adr/README.md');
       const [before, after] = asset('README.md').split(
-        '| Date | Decision | Status |\n| --- | --- | --- |\n',
+        '| ID | Decision | Status |\n| --- | --- | --- |\n',
       );
       assert.equal(
         readme,
-        `${before}| Date | Decision | Status |\n| --- | --- | --- |\n| 2026-10-15 | [Use Postgres \\| 16](./202610151200-use-postgres.md) | Proposed |\n| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n${after}`,
+        `${before}| ID | Decision | Status |\n| --- | --- | --- |\n| ADR-202610151200 | [Use Postgres \\| 16](./202610151200-use-postgres.md) | Proposed |\n| ADR-202610161200 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n${after}`,
       );
     });
 
@@ -460,8 +494,8 @@ describe('adr.sh', () => {
       const root = repository();
       write(root, {
         'docs/adr/README.md': read(root, 'docs/adr/README.md').replace(
-          '| Date | Decision | Status |\n| --- | --- | --- |\n| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |',
-          '| Date       | Decision                                                                                             | Status   |\n|:-----------|:-----------------------------------------------------------------------------------------------------|:---------|\n|  2026-10-16  |   [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md)   |  Accepted  |',
+          '| ID | Decision | Status |\n| --- | --- | --- |\n| ADR-202610161200 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |',
+          '| Date       | Decision                                                                                             | Status   |\n|:-----------|:-----------------------------------------------------------------------------------------------------|:---------|\n|  ADR-202610161200  |   [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md)   |  Accepted  |',
         ),
       });
       passes(run(root));
@@ -507,16 +541,16 @@ describe('adr.sh', () => {
       const redis = link('Use Redis', '202610161500-use-redis');
       const rows = {
         first:
-          '| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |',
-        mysql: `| 2026-10-16 | [Use MySQL](./202610161300-use-mysql.md) | Superseded by ${postgres} |`,
+          '| ADR-202610161200 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |',
+        mysql: `| ADR-202610161300 | [Use MySQL](./202610161300-use-mysql.md) | Superseded by ${postgres} |`,
         memcached:
-          '| 2026-10-16 | [Use Memcached](./202610161310-use-memcached.md) | Deprecated |',
+          '| ADR-202610161310 | [Use Memcached](./202610161310-use-memcached.md) | Deprecated |',
         mongodb:
-          '| 2026-10-16 | [Use MongoDB](./202610161320-use-mongodb.md) | Rejected |',
-        split: `| 2026-10-16 | ${split} | Accepted; partly superseded by ${redis}; revised by ${redis}; extended by ${postgres} |`,
-        postgres: `| 2026-10-16 | ${postgres} | Accepted; supersedes [Use MySQL](./202610161300-use-mysql.md); extends ${split} |`,
-        redis: `| 2026-10-16 | ${redis} | Accepted; partly supersedes ${split}; revises ${split} |`,
-        nats: '| 2026-10-16 | [Use NATS](./202610161600-use-nats.md) | Proposed |',
+          '| ADR-202610161320 | [Use MongoDB](./202610161320-use-mongodb.md) | Rejected |',
+        split: `| ADR-202610161330 | ${split} | Accepted; partly superseded by ${redis}; revised by ${redis}; extended by ${postgres} |`,
+        postgres: `| ADR-202610161400 | ${postgres} | Accepted; supersedes [Use MySQL](./202610161300-use-mysql.md); extends ${split} |`,
+        redis: `| ADR-202610161500 | ${redis} | Accepted; partly supersedes ${split}; revises ${split} |`,
+        nats: '| ADR-202610161600 | [Use NATS](./202610161600-use-nats.md) | Proposed |',
       };
       const readme = read(root, 'docs/adr/README.md');
       assert.ok(readme.includes(Object.values(rows).join('\n')), readme);
@@ -545,13 +579,13 @@ describe('adr.sh', () => {
       const index = read(root, 'docs/adr/INDEX.md');
       assert.ok(
         index.includes(
-          "Each folder's README.md lists every record it holds.\n\n## [`docs/adr/`](./README.md)\n\n| Date | Decision | Status |\n| --- | --- | --- |\n| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n| 2026-10-16 | [Use Vite](./202610161400-use-vite.md) | Accepted; extends [Use React](../../apps/web/docs/adr/202610161300-use-react.md) |\n\n## [`apps/web/docs/adr/`](../../apps/web/docs/adr/README.md)\n\n| Date | Decision | Status |\n| --- | --- | --- |\n| 2026-10-16 | [Use React](../../apps/web/docs/adr/202610161300-use-react.md) | Accepted; extended by [Use Vite](./202610161400-use-vite.md) |\n",
+          "Each folder's README.md lists every record it holds.\n\n## [`docs/adr/`](./README.md)\n\n| ID | Decision | Status |\n| --- | --- | --- |\n| ADR-202610161200 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n| ADR-202610161400 | [Use Vite](./202610161400-use-vite.md) | Accepted; extends [Use React](../../apps/web/docs/adr/202610161300-use-react.md) |\n\n## [`apps/web/docs/adr/`](../../apps/web/docs/adr/README.md)\n\n| ID | Decision | Status |\n| --- | --- | --- |\n| ADR-202610161300 | [Use React](../../apps/web/docs/adr/202610161300-use-react.md) | Accepted; extended by [Use Vite](./202610161400-use-vite.md) |\n",
         ),
         index,
       );
       assert.ok(
         read(root, 'apps/web/docs/adr/README.md').includes(
-          '| 2026-10-16 | [Use React](./202610161300-use-react.md) | Accepted; extended by [Use Vite](../../../../docs/adr/202610161400-use-vite.md) |',
+          '| ADR-202610161300 | [Use React](./202610161300-use-react.md) | Accepted; extended by [Use Vite](../../../../docs/adr/202610161400-use-vite.md) |',
         ),
       );
     });
@@ -568,13 +602,13 @@ describe('adr.sh', () => {
             '[Use Postgres](./202610161300-use-postgres.md) | Proposed',
           )
           .replace(
-            /^\| 2026-10-16 \| \[Use Redis\].*\n/m,
-            '| 2026-10-16 | [Use Kafka](./202610161350-use-kafka.md) | Accepted |\n',
+            /^\| ADR-202610161400 \| \[Use Redis\].*\n/m,
+            '| ADR-202610161350 | [Use Kafka](./202610161350-use-kafka.md) | Accepted |\n',
           ),
       });
       fails(
         run(root),
-        'docs/adr/README.md: the index row for 202610161300-use-postgres.md reads "2026-10-16 | [Use Postgres](./202610161300-use-postgres.md) | Proposed", the records say "2026-10-16 | [Use Postgres](./202610161300-use-postgres.md) | Accepted"; run <script> --fix',
+        'docs/adr/README.md: the index row for 202610161300-use-postgres.md reads "ADR-202610161300 | [Use Postgres](./202610161300-use-postgres.md) | Proposed", the records say "ADR-202610161300 | [Use Postgres](./202610161300-use-postgres.md) | Accepted"; run <script> --fix',
         'docs/adr/README.md: the index has no row for 202610161400-use-redis.md; run <script> --fix',
         'docs/adr/README.md: the index lists 202610161350-use-kafka.md, which is not a record; run <script> --fix',
       );
@@ -582,7 +616,7 @@ describe('adr.sh', () => {
       adr(root, ['--fix']);
       const rows = read(root, 'docs/adr/README.md').split('\n');
       const at = rows.findIndex(
-        (line) => line.startsWith('| 2026') && line.includes('use-postgres'),
+        (line) => line.startsWith('| ADR-2026') && line.includes('use-postgres'),
       );
       [rows[at], rows[at + 1]] = [rows[at + 1], rows[at]];
       write(root, { 'docs/adr/README.md': rows.join('\n') });
@@ -605,7 +639,7 @@ describe('adr.sh', () => {
         'docs/adr/README.md: has no generated index between "<!-- BEGIN GENERATED" and "<!-- END GENERATED" lines; run <script> --fix',
       );
       const region =
-        '<!-- BEGIN GENERATED by <script> --fix: do not edit; change the records, then run it -->\n\n| Date | Decision | Status |\n| --- | --- | --- |\n| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n\n<!-- END GENERATED by <script> -->\n';
+        '<!-- BEGIN GENERATED by <script> --fix: do not edit; change the records, then run it -->\n\n| ID | Decision | Status |\n| --- | --- | --- |\n| ADR-202610161200 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n\n<!-- END GENERATED by <script> -->\n';
       adr(root, ['--fix']);
       assert.equal(
         normalize(read(root, 'docs/adr/README.md')),
@@ -648,9 +682,9 @@ describe('adr.sh', () => {
         'docs/adr/INDEX.md': read(root, 'docs/adr/INDEX.md')
           .replace('# Decisions in effect', '# What holds')
           .replace(
-            /^\| 2026-10-16 \| \[Use Postgres\].*\n/m,
-            '| 2026-10-16 | [Use MySQL](./202610161300-use-mysql.md) | Superseded |\n' +
-              '| 2026-10-16 | [Use Memcached](./202610161320-use-memcached.md) | Deprecated |\n',
+            /^\| ADR-202610161400 \| \[Use Postgres\].*\n/m,
+            '| ADR-202610161300 | [Use MySQL](./202610161300-use-mysql.md) | Superseded |\n' +
+              '| ADR-202610161320 | [Use Memcached](./202610161320-use-memcached.md) | Deprecated |\n',
           ),
       });
       fails(
@@ -677,7 +711,7 @@ describe('adr.sh', () => {
           /^<!-- .* -->$/m,
           '<!-- Generated by <script>: do not edit; change the records, then run <script> --fix -->',
         ) +
-          '| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n',
+          '| ADR-202610161200 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted |\n',
       );
       passes(run(root));
     });
@@ -792,9 +826,9 @@ describe('adr.sh', () => {
       fails(
         run(root),
         'src/db.rb:1: cites 202610161300-use-postgresql, which is not a record',
-        "lib/cache.go:3: cites ADR-3, but records are named by timestamp, not number; cite the record's file name",
-        "lib/cache.go:3: cites ADR 0012, but records are named by timestamp, not number; cite the record's file name",
-        "docs/ops.md:1: cites ADR#7, but records are named by timestamp, not number; cite the record's file name",
+        "lib/cache.go:3: cites ADR-3, but records are named by timestamp, not number; cite the record's ID, ADR-YYYYMMDDHHMM",
+        "lib/cache.go:3: cites ADR 0012, but records are named by timestamp, not number; cite the record's ID, ADR-YYYYMMDDHHMM",
+        "docs/ops.md:1: cites ADR#7, but records are named by timestamp, not number; cite the record's ID, ADR-YYYYMMDDHHMM",
       );
     });
 
@@ -808,11 +842,32 @@ describe('adr.sh', () => {
       const result = run(root);
       fails(
         result,
-        'src/db.py:2: cites 202610161300-use-postgres, which is superseded by 202610161400-use-cockroachdb; cite the record that stands, or drop the reference',
+        'src/db.py:2: cites 202610161300-use-postgres, which is superseded by ADR-202610161400; cite the record that stands, or drop the reference',
         '.github/workflows/ci.yml:1: cites 202610161500-use-memcached, which is deprecated; drop the reference, or cite what replaced it',
       );
       assert.deepEqual(result.warnings, [
-        'docs/ops.md:1: cites 202610161300-use-postgres, which is superseded by 202610161400-use-cockroachdb; cite the record that stands, or drop the reference',
+        'docs/ops.md:1: cites 202610161300-use-postgres, which is superseded by ADR-202610161400; cite the record that stands, or drop the reference',
+      ]);
+    });
+
+    it('reads ADR-YYYYMMDDHHMM as a citation of the record with that timestamp', () => {
+      const root = repository({
+        ...superseded,
+        'src/db.ts': '// Kept on CockroachDB (ADR-202610161400).\nexport const db = 1;\n',
+        'src/cache.ts': '// ADR-202610161500, and ADR-202610169999 too.\n',
+        'src/old.py': '# ADR 202610161300\n',
+        'docs/ops.md': 'Was ADR-202610161300; see ADR-202610161400-use-cockroachdb.\n',
+        'docs/dates.md': 'ADR 20261016 and ADR-2026101613001 are not IDs.\n',
+      });
+      const result = run(root);
+      fails(
+        result,
+        'src/cache.ts:1: cites ADR-202610161500, which is deprecated; drop the reference, or cite what replaced it',
+        'src/cache.ts:1: cites ADR-202610169999, which is not a record',
+        'src/old.py:1: cites ADR 202610161300, which is superseded by ADR-202610161400; cite the record that stands, or drop the reference',
+      );
+      assert.deepEqual(result.warnings, [
+        'docs/ops.md:1: cites ADR-202610161300, which is superseded by ADR-202610161400; cite the record that stands, or drop the reference',
       ]);
     });
 
@@ -843,7 +898,7 @@ describe('adr.sh', () => {
       write(root, { 'scratch.txt': 'ADR-2\n' });
       fails(
         run(root),
-        "scratch.txt:1: cites ADR-2, but records are named by timestamp, not number; cite the record's file name",
+        "scratch.txt:1: cites ADR-2, but records are named by timestamp, not number; cite the record's ID, ADR-YYYYMMDDHHMM",
       );
       assert.ok(
         !run(root).violations.some((violation) => violation.startsWith('tmp/')),
@@ -879,13 +934,25 @@ describe('adr.sh', () => {
       fails(
         result,
         'the description cites 202610169999-use-nothing, which is not a record',
-        "the description cites ADR-12, but records are named by timestamp, not number; cite the record's file name",
+        "the description cites ADR-12, but records are named by timestamp, not number; cite the record's ID, ADR-YYYYMMDDHHMM",
       );
       assert.equal(result.violations.length, 2, result.stderr);
       assert.deepEqual(result.warnings, [
         'the description cites 202610168888-use-later, which is not a record here; the line names another pull request, which may hold it',
       ]);
       assert.match(result.stdout, /^adr: the description cites 3 record\(s\)$/m);
+    });
+
+    it('reads IDs in the description the same way', () => {
+      const root = repository(files);
+      const warned = parse(adr(root, [], environment({ PR_BODY: 'Moves off ADR-202610161300.\nNot ADR-202610169999.' })));
+      fails(warned, 'the description cites ADR-202610169999, which is not a record');
+      assert.deepEqual(warned.warnings, [
+        'the description cites ADR-202610161300, which is superseded by ADR-202610161400; cite the record that stands',
+      ]);
+      const quiet = parse(adr(root, [], environment({ PR_BODY: 'Moves off ADR-202610161300 to ADR-202610161400.' })));
+      passes(quiet);
+      assert.deepEqual(quiet.warnings, []);
     });
 
     it('warns on a superseded record, unless the description also cites the one that replaced it', () => {
@@ -896,7 +963,7 @@ describe('adr.sh', () => {
       const alone = run(root, '--body-file', body);
       passes(alone);
       assert.deepEqual(alone.warnings, [
-        'the description cites 202610161300-use-postgres, which is superseded by 202610161400-use-cockroachdb; cite the record that stands',
+        'the description cites 202610161300-use-postgres, which is superseded by ADR-202610161400; cite the record that stands',
       ]);
       writeFileSync(
         body,
@@ -986,7 +1053,7 @@ describe('adr.sh', () => {
         read(root, `docs/adr/${file}`),
         asset('template.md').replace('# {{Decision title}}', "# Don't use Café ORM"),
       );
-      assert.match(result.stdout, new RegExp(`created docs/adr/${file}`));
+      assert.match(result.stdout, new RegExp(`created ADR-${file.slice(0, 12)} at docs/adr/${file}`));
       assert.ok(
         read(root, 'docs/adr/README.md').includes(
           `| [Don't use Café ORM](./${file}) | Proposed |`,
@@ -1073,7 +1140,7 @@ describe('adr.sh', () => {
       passes(run(root, '--base', base));
       assert.ok(
         read(root, 'docs/adr/INDEX.md').includes(
-          `| 2026-10-16 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted; revised by [Keep each ADR's status and relations in its frontmatter](./${upgrade}.md) |`,
+          `| ADR-202610161200 | [Record architecture decisions with ADRs](./202610161200-record-architecture-decisions-with-adrs.md) | Accepted; revised by [Keep each ADR's status and relations in its frontmatter](./${upgrade}.md) |`,
         ),
       );
     });
@@ -1285,11 +1352,11 @@ describe('adr.sh', () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(
       result.stderr,
-      /^::warning file=docs\/db\.md,line=1::cites 202610161300-use-postgres, which is superseded by 202610161400-use-cockroachdb; cite the record that stands, or drop the reference$/m,
+      /^::warning file=docs\/db\.md,line=1::cites 202610161300-use-postgres, which is superseded by ADR-202610161400; cite the record that stands, or drop the reference$/m,
     );
     assert.match(
       result.stderr,
-      /^::warning::the description cites 202610161300-use-postgres, which is superseded by 202610161400-use-cockroachdb; cite the record that stands$/m,
+      /^::warning::the description cites 202610161300-use-postgres, which is superseded by ADR-202610161400; cite the record that stands$/m,
     );
   });
 });
@@ -1335,12 +1402,12 @@ describe('adr.sh output', () => {
     assert.equal(result.status, 1);
     assert.equal(
       result.stdout,
-      'adr: 5 records in 1 folder(s), 18 links, 17 citations\n' +
+      'adr: 5 records in 1 folder(s), 18 links, 24 citations\n' +
         'adr: no description given (PR_BODY or --body-file), so its citations were not checked\n',
     );
     assert.deepEqual([...result.violations].sort(), [
       'AGENTS.md: links to docs/gone.md, which does not exist',
-      "AGENTS.md:3: cites ADR-4, but records are named by timestamp, not number; cite the record's file name",
+      "AGENTS.md:3: cites ADR-4, but records are named by timestamp, not number; cite the record's ID, ADR-YYYYMMDDHHMM",
       'docs/adr/0001-use-postgres.md: a record is named YYYYMMDDHHMM-<decision-slug>.md',
       'docs/adr/202610161300-use-redis.md: has no "## Decision" section',
       'docs/adr/202610161300-use-redis.md: status "approved" is not one of proposed, accepted, rejected, deprecated, superseded',
@@ -1354,10 +1421,10 @@ describe('adr.sh output', () => {
       'docs/adr/202610161304-use-zeromq.md: a merged record is never deleted or renamed; supersede it with a new record',
       'pkg/docs/adr: holds records the check does not read; add it to ADR_DIRS in <script>',
       'src/a.ts:2: cites 202610169999-use-nothing, which is not a record',
-      'src/a.ts:3: cites 202610161301-use-kafka, which is superseded by 202610161300-use-redis; cite the record that stands, or drop the reference',
+      'src/a.ts:3: cites 202610161301-use-kafka, which is superseded by ADR-202610161300; cite the record that stands, or drop the reference',
     ]);
     assert.deepEqual(result.warnings, [
-      'docs/notes.txt:1: cites 202610161301-use-kafka, which is superseded by 202610161300-use-redis; cite the record that stands, or drop the reference',
+      'docs/notes.txt:1: cites 202610161301-use-kafka, which is superseded by ADR-202610161300; cite the record that stands, or drop the reference',
     ]);
   });
 });

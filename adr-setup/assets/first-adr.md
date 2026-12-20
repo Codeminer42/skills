@@ -17,6 +17,7 @@ Commits and changelogs record *what* changed, not *why* one option won over the 
 We will record architectural decisions as Architecture Decision Records in `<adr-dir>/`:
 
 - One decision per file, named `YYYYMMDDHHMM-<decision-slug>.md`. Timestamps instead of sequence numbers so parallel branches don't collide.
+- Each record's ID is `ADR-` and its timestamp (`ADR-YYYYMMDDHHMM`). Code, docs, pull requests and other records cite it by that ID.
 - Each ADR follows `template.md`: frontmatter with its status, then Context, Decision, and Consequences split into Positive and Negative.
 - Statuses: proposed, accepted, rejected, deprecated, superseded.
 - A later decision that changes an earlier one is named on the earlier record: a relation in its frontmatter (superseded, partly superseded, revised or extended by) and a note under its title.

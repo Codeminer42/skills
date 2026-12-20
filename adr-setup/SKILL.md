@@ -4,7 +4,7 @@ description: Set up Architecture Decision Records (ADRs) in a repository. Create
 license: MIT
 metadata:
   author: talyssonoc
-  version: "2.1"
+  version: "2.2"
 ---
 
 # ADR setup
@@ -22,9 +22,10 @@ A log that drifts is worse than none. A stale record, or a code comment citing a
 
 - **One decision per file** in a dedicated folder (default `docs/adr/`).
 - **File name**: `YYYYMMDDHHMM-<decision-slug>.md`, like a migration. The slug names the *decision*, not the topic: `use-postgresql-as-primary-database`, not `database`.
+- **ID**: `ADR-` and the file name's timestamp, `ADR-YYYYMMDDHHMM`. It is unique, it never changes, and it is how code, docs, pull requests and relations name a record. The indexes show it in their first column.
 - **Timestamps, not sequence numbers.** `0001-`, `0002-` collide when two branches add an ADR at the same time. Timestamps don't, and they keep the folder sorted.
 - **Status in frontmatter**: `proposed`, `accepted`, `rejected`, `deprecated` or `superseded`, between `---` lines at the top of the record.
-- **Relations.** When a later record changes an earlier one, the earlier record's frontmatter names it, by file name without `.md`, under one of four keys. A note under its title says when and why:
+- **Relations.** When a later record changes an earlier one, the earlier record's frontmatter names it by its ID under one of four keys. A note under its title says when and why:
 
   | Key | Note | When the earlier record, read alone, is |
   |---|---|---|
@@ -40,7 +41,7 @@ A log that drifts is worse than none. A stale record, or a code comment citing a
   - `README.md` is the folder's full log, every record including deprecated and superseded ones, between `<!-- BEGIN GENERATED` and `<!-- END GENERATED` lines.
 
   An agent that reads the full log spends context on decisions that no longer hold, and may take a superseded one as current. Each supersession shrinks `INDEX.md` instead of growing it. An extended or revised record stays, with the records that changed it in its row. Rejected records stay so an agent doesn't propose the same thing again.
-- **Citations** in code and docs name a record by its file name without `.md`, never by a number.
+- **Citations** in code, docs and pull request descriptions name a record by its ID (`ADR-YYYYMMDDHHMM`), never by a sequence number. The file name without `.md` still counts as a citation, so records and comments written before IDs keep passing.
 
 ## Flow
 
@@ -61,6 +62,7 @@ Look for any form of ADRs before creating anything (skip `node_modules`, `vendor
 
 - **Records with a `## Status` section, not frontmatter.** An earlier version kept the status there. Ask whether to upgrade: status and relations move to frontmatter, and extending or revising a record becomes possible. On a yes, follow [Upgrading an earlier setup](#upgrading-an-earlier-setup).
 - **No `INDEX.md` in the folder.** Also from an earlier version. The upgrade adds it.
+- **Indexes whose first column is Date, not ID.** Also from an earlier version. Run `<script> --fix` with the current `adr.sh` to regenerate them, and replace the ADR sections of the agent instructions with the current assets, so agents cite records by ID. Records already merged don't change: a relation or citation by file name still counts.
 - **A `template.md` with no Positive and Negative under Consequences.** Also from an earlier version. Offer to bring the guidance up to date: copy [assets/template.md](assets/template.md) over it, replace the README's "When to write one" section with the asset's, and replace the ADR section of the agent instructions with [assets/agent-instructions.md](assets/agent-instructions.md). None of these is a record, so no new ADR is needed and the history check allows it. Records already merged keep their shape.
 - **No `adr.sh` anywhere in the repo.** Run step 3, and if the user wants the check, go to step 9.
 
@@ -104,7 +106,7 @@ If step 9f ends with the check running in CI, come back and add one more bullet 
 
 Copy [assets/README.md](assets/README.md) to `<adr-dir>/README.md` and [assets/INDEX.md](assets/INDEX.md) to `<adr-dir>/INDEX.md`.
 
-- **Without the check:** fill both tables by hand, oldest first, excluding `README.md`, `INDEX.md` and `template.md`. The date column comes from the file name's timestamp (`YYYY-MM-DD`). Keep the `<!-- BEGIN GENERATED` and `<!-- END GENERATED` lines around the README's table.
+- **Without the check:** fill both tables by hand, oldest first, excluding `README.md`, `INDEX.md` and `template.md`. The ID column is `ADR-` and the file name's timestamp. Keep the `<!-- BEGIN GENERATED` and `<!-- END GENERATED` lines around the README's table.
   - `README.md` gets one row per ADR.
   - `INDEX.md` gets one row per ADR whose status is accepted, proposed or rejected.
   - The Status cell is the status, capitalized, then each relation the record's frontmatter holds, then each one another record holds to it, separated by `; `: `Accepted; extended by [<title>](./<file>.md); supersedes [<title>](./<file>.md)`.
@@ -231,7 +233,7 @@ An earlier version of this skill kept each record's status in a `## Status` sect
 2. Run `<script> --migrate`. It moves each `## Status` section into frontmatter, adds a `> Superseded by …` note under the title of each superseded record, writes both indexes, and names any record whose status it can't read. Convert those by hand.
 3. Copy [assets/template.md](assets/template.md) over `<adr-dir>/template.md`.
 4. In `<adr-dir>/README.md`, replace the "When to write one", "How to add one", "Statuses" and "ADRs are immutable" sections with the asset's, and add its "When a later decision changes an earlier one" section. Keep the team's own edits elsewhere. Then run 9c.
-5. Write [assets/upgrade-adr.md](assets/upgrade-adr.md) as `<adr-dir>/<timestamp>-keep-each-adrs-status-and-relations-in-its-frontmatter.md`. On the first ADR, add `revised_by: [<that file name without .md>]` to its frontmatter and the note `> Revised by [Keep each ADR's status and relations in its frontmatter](./<that file>) on <YYYY-MM-DD>: the status and the relations now live in the frontmatter, which is all a merged record may change.` under its title.
+5. Write [assets/upgrade-adr.md](assets/upgrade-adr.md) as `<adr-dir>/<timestamp>-keep-each-adrs-status-and-relations-in-its-frontmatter.md`. On the first ADR, add `revised_by: [ADR-<its timestamp>]` to its frontmatter and the note `> Revised by [Keep each ADR's status and relations in its frontmatter](./<that file>) on <YYYY-MM-DD>: the status and the relations now live in the frontmatter, which is all a merged record may change.` under its title.
 6. Replace the section from step 7 in the agent instructions, and the one from 9d, with the current assets.
 7. Run `<script> --fix`, then the check, then `<script> --base <default-branch>`. The history check reads a record from an earlier setup as it was, so the conversion passes it.
 
@@ -247,7 +249,8 @@ An earlier version of this skill kept each record's status in a `## Status` sect
 - Point agents at `INDEX.md`, never at `README.md`. The full log is for tracing how a decision changed, not for deciding what holds now.
 - The indexes are regenerated from the files, not hand-merged. When two branches both add rows, resolve the conflict by regenerating.
 - A formatter (Prettier) that pads the tables is fine: the check compares cells, not spacing.
-- The check reads every `YYYYMMDDHHMM-<slug>` token in the repo as a citation, and every "ADR" followed by a number as a numbered one. Write examples in docs with placeholders (`YYYYMMDDHHMM-<decision-slug>`), as the assets do, or the check will fail them.
+- The check reads every `ADR-` followed by 12 digits and every `YYYYMMDDHHMM-<slug>` token in the repo as a citation, and every "ADR" followed by one to four digits as a numbered one. Write examples in docs with placeholders (`ADR-YYYYMMDDHHMM`), as the assets do, or the check will fail them.
+- Two records with the same timestamp would share an ID, and the check fails them. Two branches that each add a record in the same minute both pass alone; the run after the second merge catches it, and the fix is a new timestamp on the record that isn't merged yet, or on the later one before anything cites it.
 - `--base` takes the target branch, and the check compares with where the branch left it (`git merge-base`). The clone needs that much history: a depth-1 checkout fails with a message naming `git fetch --unshallow`. See [references/check.md](references/check.md#picking---base).
 - A citation of a superseded or deprecated record fails in code, config and CI files, and only warns in prose (`.md`, `.txt` and the like). A comment in code is read as an instruction; a doc is read as history.
 - `adr.sh` must stay portable: bash 3.2 (macOS), POSIX awk (BSD awk on macOS, mawk on Ubuntu), no gawk or GNU-only flags. After changing it, run `node --test adr-setup/tests/adr.test.mjs`, once with `ADR_TEST_BASH=/bin/bash` on macOS and once on Linux. Node is only the test runner.
