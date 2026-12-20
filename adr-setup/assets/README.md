@@ -48,12 +48,12 @@ A record's status lives in its frontmatter, the block between the `---` lines at
 
 The earlier record says so in two places, and nowhere else.
 
-**Its frontmatter** names the later record by its file name without `.md`, under one of four keys:
+**Its frontmatter** names the later record by its ID, under one of four keys:
 
 ```yaml
 ---
 status: accepted
-extended_by: [YYYYMMDDHHMM-<later-decision-slug>]
+extended_by: [ADR-YYYYMMDDHHMM]
 ---
 ```
 
@@ -87,11 +87,11 @@ Every record ever written, with the relations between them. For the ones that st
 
 Regenerate this table from the files rather than editing it by hand:
 
-> Read every ADR in this folder (except `README.md`, `INDEX.md` and `template.md`), oldest first, and write a row for each: its date, a link to it, and its status. After the status, list each relation in its frontmatter ("superseded by", "partly superseded by", "revised by", "extended by"), then each relation another record holds to it ("supersedes", "partly supersedes", "revises", "extends"), each with a link, separated by "; ".
+> Read every ADR in this folder (except `README.md`, `INDEX.md` and `template.md`), oldest first, and write a row for each: its ID (`ADR-` and the timestamp its file name starts with), a link to it, and its status. After the status, list each relation in its frontmatter ("superseded by", "partly superseded by", "revised by", "extended by"), then each relation another record holds to it ("supersedes", "partly supersedes", "revises", "extends"), each with a link, separated by "; ".
 
 <!-- BEGIN GENERATED index: do not edit by hand; change the records, then regenerate it -->
 
-| Date | Decision | Status |
+| ID | Decision | Status |
 | --- | --- | --- |
 
 <!-- END GENERATED index -->
