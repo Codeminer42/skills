@@ -1,10 +1,8 @@
+---
+status: proposed
+---
+
 # {{Decision title}}
-
-## Status
-
-<!-- Proposed | Accepted | Rejected | Deprecated | Superseded by [title](./file.md) -->
-
-Proposed
 
 ## Context
 
