@@ -146,6 +146,6 @@ Cite each file from its comment, **after** the proof line, by its path relative 
 *Recording: shots/delete-does-nothing.mp4*
 ```
 
-The person posting copies the text above the proof line and attaches the files by hand. A path above the proof line would be pasted into the comment.
+Posting takes the text above the proof line and uploads these files into the same comment with `scripts/upload.mjs`. A path above the proof line would be pasted into the comment as text.
 
 **Never present a component render or an unstyled DOM dump as validation.** If the app will not run, say so and name the reason.

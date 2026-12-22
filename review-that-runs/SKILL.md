@@ -23,7 +23,7 @@ https://github.com/mcollina/skills). The difference: this one executes.
    branch does not become a comment. A killed false positive is the system working.
 2. **Never touch the user's working tree.** Fetch the PR and `git worktree add --detach`
    into `<state>/<pr|mr|change>-<N>/worktree/` (see Output template), never inside the repo.
-3. **Nothing reaches the code host.** No `gh pr review`, `glab mr note`, `az repos pr` comment etc. The deliverable is the notes file. Posting it is the user's call.
+3. **Nothing reaches the code host.** No `gh pr review`, `glab mr note`, `az repos pr` comment etc. The deliverable is the notes file. Posting it is the user's call, and happens only when they ask (see Posting).
 4. **Detect, don't assume.** Forge, language, package manager and gates come from the repository, never from habit. A guessed `npm test` that fails in a Ruby repo gets blamed on the PR.
 5. **Frontend changes get run in a real browser.** The real app, styled, built from the PR's own
    worktree. A passing test, a screenshot of unstyled markup and a careful read of the
@@ -219,15 +219,42 @@ block: a suggestion, a diff, or input -> expected vs got.>
 ```
 
 The `*Screenshot:*` and `*Recording:*` lines go only on visual findings, after the proof
-line, with paths relative to the notes file. The person posting attaches those files by
-hand. Keep the end-state screenshot next to every clip.
+line, with paths relative to the notes file. They become the image or player when the
+comment is posted (see Posting). Keep the end-state screenshot next to every clip.
 
 Line numbers are head-branch numbers on lines the diff shows. `side=RIGHT` is GitHub's
 term; on other forges it is the new-file line. Use the forge's suggestion syntax (` ```suggestion ` on GitHub, ` ```suggestion:-0+0 ` on GitLab, a plain ` ```diff `
 elsewhere) only when the fix is exactly the anchored lines rewritten: Apply replaces the
-whole anchored range. When posted, the review goes out as a plain comment, with no
-approval, vote or change request. Those are a human's call.
+whole anchored range.
 
-When the notes are posted, the review body ends with this line, verbatim:
+## Posting
+
+Only when the user asks, after they have seen the notes. The review goes out as a plain
+comment, with no approval, vote or change request. Those are a human's call.
+
+1. **Check the head.** If it moved since the notes' SHA, stop and say so: the anchors may be stale.
+2. **Read the threads.** Someone may have answered or fixed a point since. Follow up on an
+   open thread with a reply in it, never with a second comment on the same thing.
+3. **Upload the captures first**, so a refused upload stops the post before anything is public:
+
+   ```sh
+   node <skill-dir>/scripts/upload.mjs <owner>/<repo> "shots/table-overflow.png#Delete button cut off at 1440px" shots/dead-click.mp4
+   ```
+
+   It prints one line of markdown per file, in order. Anyone who can read the repository can
+   open them, so look at each capture first: seeded data only, no real person, token or customer.
+4. **Build each comment** from the text above its proof line, then a blank line, then its
+   captures, one paragraph each. The `*Verified:*`, `*Screenshot:*` and `*Recording:*` lines
+   stay in the notes. A capture goes in the comment it proves, never in the review body.
+5. **Post one review** with the body and every inline comment, pinned to the notes' SHA
+   (GitHub: `POST /repos/<owner>/<repo>/pulls/<N>/reviews`, `event: COMMENT`, `commit_id`).
+   Then report the links.
+
+`gh pr comment --attach` only writes on the conversation, not inline. For a comment that is
+already posted, `PATCH` its body with the same markdown. `upload.mjs` is GitHub only: on
+another forge use its own upload API, and list the files for the user to attach only when
+it has none.
+
+The review body ends with this line, verbatim:
 
 > *First pass by [review-that-runs](https://github.com/Codeminer42/skills/tree/main/review-that-runs). Approving is a human's call.*
