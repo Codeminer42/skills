@@ -1,0 +1,8 @@
+{
+  "$schema": "./threat-model.schema.json",
+  "assets": [],
+  "actors": [],
+  "boundaries": [],
+  "controls": [],
+  "threats": []
+}
