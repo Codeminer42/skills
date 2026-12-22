@@ -243,9 +243,12 @@ comment, with no approval, vote or change request. Those are a human's call.
 
    It prints one line of markdown per file, in order. Anyone who can read the repository can
    open them, so look at each capture first: seeded data only, no real person, token or customer.
-4. **Build each comment** from the text above its proof line, then a blank line, then its
-   captures, one paragraph each. The `*Verified:*`, `*Screenshot:*` and `*Recording:*` lines
-   stay in the notes. A capture goes in the comment it proves, never in the review body.
+4. **Build each comment. One finding is one comment, whole:** its text, its suggestion or diff,
+   and every capture the notes list for it, in that order, each capture in its own paragraph.
+   - A capture never goes in the review body, in a separate comment or in a follow-up. The
+     same holds for a reply in an open thread: the capture goes in that reply.
+   - A finding with no capture in the notes gets none.
+   - The `*Verified:*`, `*Screenshot:*` and `*Recording:*` lines stay in the notes.
 5. **Post one review** with the body and every inline comment, pinned to the notes' SHA
    (GitHub: `POST /repos/<owner>/<repo>/pulls/<N>/reviews`, `event: COMMENT`, `commit_id`).
    Then report the links.
